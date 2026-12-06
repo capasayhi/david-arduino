@@ -1,0 +1,405 @@
+# Memoria Técnica y Trazabilidad: Control Digital PID de Levitación Magnética con ESP32
+## 1. Resumen Ejecutivo y Arquitectura del Sistema
+El presente documento consolida la trazabilidad técnica, decisiones de diseño, modelado matemático, simulación tridimensional e implementación de firmware para la reconversión de una lámpara lunar de levitación magnética comercial (placa base $$HCNT-SIM-E-B-V1.1$$ ) hacia un sistema híbrido dual de control automático (Analógico Original vs. Digital Discreto basado en ESP32-WROOM-32).
+El propósito académico del sistema es demostrar en tiempo real los principios fundamentales de la teoría de control —específicamente la estabilización de una planta no lineal e inherentemente inestable en lazo abierto (Teorema de Earnshaw)—, incorporando capacidades de auto-captura mediante Pozo Magnético (Gain Scheduling), seguimiento de trayectorias orbitales, rotación controlada sobre su eje y modulación vertical en el eje $Z$.
+
+| Parámetro / Característica | Sistema Original ($$HCNT-SIM-E-B-V1.1$$ ) | Sistema Rediseñado ($$ESP32 + L298N$$ ) |
+| Arquitectura de Control | Analógica / Dedicada ($$HCNT-16$$ + OpAmp 14 pines) | Digital discreta a ~2 kHz ($$ESP32-WROOM-32$$ , 240 MHz) |
+| Sensado de Posición | 3 Sensores Hall lineales de 3 pines ($X, Y, Z$) a 5 V | Lectura ADC de 12 bits (4096 niveles) a 3.3 V |
+| Etapa de Potencia | Puentes H discretos ($$B772$$ PNP / $$D882$$ NPN) | Doble Puente H $$L298N$$ (Placa Azul SMD) a 25 kHz PWM |
+| Rango de Captura | Estrecho (requiere precisión manual elevada) | Amplio (~30 mm de radio) mediante Pozo Magnético |
+| Modos de Movimiento | Flotación estática y giro libre manual | Estacionario, órbita circular (hasta 12 mm Ø), giro y rebote $Z$ |
+| Telemetría e Interfaz | Ninguna (calibración mediante 2 trimpots azules) | Panel Web Wi-Fi en vivo + Gráficas Serial Plotter (50 Hz) |
+
+## 2. Ingeniería Inversa y Caracterización Física de la Planta## 2.1 Arquitectura de la Tarjeta $$HCNT-SIM-E-B-V1.1$$ 
+A partir de la inspección física de la placa interna de la base HCNT [0.6.1, 0.6.2] , se identificaron cinco bloques funcionales independientes:
+
+   1. Sensores de Efecto Hall (3 unidades de 3 pines): Ubicados en el centro entre las bobinas para medir el flujo magnético en los ejes $X$, $Y$ y $Z$. Al contar con 3 terminales ($$VCC$$ , $$GND$$ , $$OUT$$ ), corresponden a sensores lineales ratiométricos (tipo serie $$49E$$ ), cuya salida en reposo se sitúa en $V_{CC}/2$.
+   2. Potenciómetros Multivuelta Azules (Trimpots): Dos resistencias variables de precisión encargadas de calibrar el punto de equilibrio cero (offset) de los ejes $X$ e $Y$ para compensar desniveles mecánicos. No incrementan la potencia magnética máxima, sino que desplazan el centro magnético.
+   3. Etapa Lógica Original: Conformada por el microcontrolador dedicado $$HCNT-16$$ (20 pines), un amplificador operacional cuádruple (14 pines) para acondicionamiento de señal y un interruptor analógico $$HCNT 4066$$ .
+   4. Etapa de Potencia Original: Dos Puentes H completos construidos con 8 transistores bipolares complementarios ($$B772$$ PNP y $$D882$$ NPN) que gobiernan la polaridad e intensidad de las bobinas horizontales.
+   5. Sistema de Iluminación Inalámbrica: Circuito oscilador independiente ubicado en la esquina inferior derecha que excita una bobina transmisora plana para alimentar por inducción electromagnética los LEDs internos de la esfera lunar sin baterías ni cables [0.6.1, 0.6.4, 0.6.9] .
+   
+## 2.2 Dimensiones Físicas Reales Medidas
+Para el modelado físico y la simulación a escala real se registraron las dimensiones exactas del conjunto magnético:
+
+* Imán permanente de ferrita (anillo): Diámetro interno de 61 mm ($r_{\text{int}} = 30.5\text{ mm}$), diámetro externo de 90 mm ($r_{\text{ext}} = 45.0\text{ mm}$) y espesor vertical de 13 mm.
+* Bobinas estabilizadoras (4 unidades en cruz): Diámetro externo de 22 mm ($r_{\text{bob}} = 11.0\text{ mm}$) y altura de 13 mm, dispuestas ortogonalmente en los ejes $X$ e $Y$ dentro del perímetro interior del anillo de ferrita.
+* Esfera lunar flotante: Masa total medida de 200 g ($0.200\text{ kg}$), equilibrada a una altura nominal $z_0 \approx 22\text{ mm}$ sobre la superficie de la base [0.6.2, 0.6.9] .
+* Variante de prueba con imán desnudo: Se evaluó teórica y computacionalmente la sustitución de la luna por un imán de neodimio axial de $40\text{ mm} \times 5\text{ mm}$ (~47 g), determinándose que levita entre 10 mm y 20 mm más alto debido a su mayor relación fuerza/peso, aunque requiere incrementar las ganancias $K_p$ y $K_d$ por la atenuación cúbica del campo magnético ($1/z^3$) y añadir inercia rotacional para evitar el vuelco (flipping).
+
+## 3. Trazabilidad de Decisiones de Hardware, Conmutación y Procedimiento de Puesta en Marcha## 3.1 Selección de Componentes y Justificación Técnica
+
+* Microcontrolador ($$ESP32-WROOM-32$$ , 38 pines, chip USB $$CH340$$ ): Seleccionado frente al Arduino Nano por su procesador de doble núcleo a 240 MHz, conversores ADC de 12 bits (4096 pasos), generación nativa de PWM ultrasónico (25–30 kHz, eliminando el zumbido audible en las bobinas) y conectividad Wi-Fi integrada. Se descartó el $$ESP32-S3$$ para conservar el mapeo estándar de pines y la estabilidad del puente UART $$CH340$$ en el Serial Plotter.
+* Driver de Potencia ($$L298N$$ Placa Azul SMD): Seleccionado frente al $$L298N$$ rojo clásico por su menor tamaño, 4 LEDs indicadores ($$L1$$ –$$L4$$ ) de estado por salida y el pulsador $$SW1$$ que habilita su regulador interno de 5 V ($$78M05$$ , máx. 500 mA) destinado exclusivamente al pin $$VIN$$ del ESP32.
+* Fuente de Alimentación ($$12 V DC / 2 A$$ ): Sustituye a la fuente original de 1 A para entregar 24 W, evitando caídas de tensión durante los picos de captura mientras alimenta simultáneamente al $$L298N$$ , al $$ESP32$$ y al circuito de luz inalámbrica de la placa original.
+
+## 3.2 Alternativas Evaluadas para Conmutación Dual (Original vs. ESP32)
+Para alternar entre la placa original $$HCNT$$ y el sistema $$ESP32 + L298N$$ sin riesgo de cortocircuito entre puentes H, dejando la placa original alimentada a 12 V para mantener encendida la iluminación inalámbrica (sus transistores $$B772$$ /$$D882$$ quedan en circuito abierto con $I = 0$ sin sobrecalentamiento):
+
+   1. Opción Implementada — Matriz en Protoboard $$MB-102$$ (830 puntos): Cero componentes extra. Se agrupan con cinta aislante/termoencogible 4 cables Dupont macho-macho para las bobinas y 4 para los sensores Hall. Con la fuente de 12 V desconectada, se mueven ambos bloques de 4 hilos entre las filas de Modo Original (placa HCNT) y Modo Digital ($$L298N$$ + $$ESP32$$ a $$3V3$$ , eliminando divisores de voltaje).
+   2. Opción Alternativa A — Dos Interruptores Mecánicos $$4PDT ON-ON$$ (12 pines):
+   * Interruptor #1 (Potencia): Pines centrales ($$2, 5, 8, 11$$ ) a las 4 bobinas; fila superior ($$1, 4, 7, 10$$ ) a placa HCNT; fila inferior ($$3, 6, 9, 12$$ ) a $$OUT1..OUT4$$ del $$L298N$$ .
+      * Interruptor #2 (Sensores Hall): Conmuta $$VCC$$ ($$5V$$ HCNT vs. $$3V3$$ ESP32) y las señales $$X, Y, Z$$ hacia $$GPIO 34, 35, 32$$ .
+      3. Opción Alternativa B — Módulo de 8 Relés de 12 VDC ($$SRD-12VDC-SL-C$$ ) Optoacoplado: Alimentado directo a 12 V ($$DC+$$ /$$DC-$$ ) para no sobrecargar los 5 V del $$L298N$$ , con jumpers $$S1..S8$$ en $$High$$ y entradas $$IN1..IN8$$ puenteadas al pin $$D23$$ del ESP32. Contactos $$NC$$ a placa HCNT (modo por defecto sin energía) y $$NO$$ a $$L298N$$ / $$ESP32$$ .
+   
+## 3.3 Análisis de Límites Físicos en el Eje $Z$ (Despegue y Rebote)
+
+* Despegue desde reposo: Las 4 bobinas horizontales no generan suficiente empuje vertical para vencer la atracción estática cuando la luna descansa en la tapa ($z \approx 0$). Para un despegue autónomo se requeriría enrollar una 5ª bobina vertical externa rodeando el anillo de ferrita (Ø int. 90 mm, altura 12 mm, 180–220 vueltas AWG 24, $R \approx 5\,\Omega$), controlada mediante un MOSFET $$IRLZ44N$$ en $$GPIO 13$$ (resistencia de compuerta $220\,\Omega$ y diodo flyback $$1N5819$$ a +12 V) y un aro guía centrador en la tapa.
+* Modulación de altura y rebote rítmico con las 4 bobinas: Inyectando una corriente común simétrica ($u_{z,\text{común}}$) en las 4 bobinas, se modula la altura en un rango de $\pm 4.5\text{ mm}$ alrededor de $z_0 = 22\text{ mm}$, permitiendo generar un rebote rítmico senoidal sin hardware adicional.
+
+## 3.4 Guía de Identificación de Ejes y Polaridad (Previo al Encendido)
+
+   1. Identificar Sensor $X$ vs. $Y$: Con solo los sensores Hall conectados al ESP32 ($$3V3$$ , $$GND$$ , $$D34$$ , $$D35$$ , $$D32$$ ), desplazar el imán de izquierda a derecha; el canal con mayor variación corresponde al Eje $X$ ($$GPIO 34$$ ) y el ortogonal al Eje $Y$ ($$GPIO 35$$ ).
+   2. Verificar Retroalimentación Negativa: Acercar la luna desde un lateral hacia el centro; la bobina correspondiente debe empujarla hacia el centro. Si la atrae hacia el borde (retroalimentación positiva), invertir los dos cables de ese par en la bornera $$OUT1/OUT2$$ o $$OUT3/OUT4$$ del $$L298N$$ .
+   
+## 3.5 Lista Definitiva de Materiales (BOM) y Mapeo de Pines
+
+| Cantidad | Componente | Especificación / Función |
+| 1 | Microcontrolador ESP32 | $$ESP32-WROOM-32$$ (38 pines, USB-C, chip $$CH340$$ ) |
+| 1 | Adaptador de Borneras | Terminal Adapter de tornillo para ESP32 de 38 pines (opcional/recomendado) |
+| 1 | Driver Doble Puente H | Módulo $$L298N$$ Azul SMD (jumpers $$ENA$$ /$$ENB$$ puestos, $$SW1$$ en ON) |
+| 1 | Fuente de Alimentación | Adaptador AC/DC $$12 V / 2 A$$ + conector plug DC hembra ($$5.5 × 2.1 mm$$ ) a bornera |
+| 1 | Protoboard y Cableado | Protoboard $$MB-102$$ (830 pts) + 40 cables Dupont M-M + 40 H-M (20 cm) + JST [1.3.2, 1.3.7] |
+
+| Señal / Módulo | Pin en $$ESP32$$ (38 pines) | Conexión en $$L298N$$ / Sensores |
+| Alimentación +5 V / GND | $$VIN$$ / $$GND$$ | Bornera $$5V$$ y $$GND$$ del $$L298N$$ (tierra común con fuente 12 V) |
+| Sensores Hall ($X, Y, Z$) | $$GPIO 34$$ / $$GPIO 35$$ / $$GPIO 32$$ | Salidas de señal Hall (alimentados a $$3V3$$ y $$GND$$ del ESP32) |
+| Control Bobinas Eje $X$ | $$GPIO 25$$ ($$X+$$ ) / $$GPIO 26$$ ($$X-$$ ) | Pines $$IN1$$ e $$IN2$$ del $$L298N$$ $\rightarrow$ Salidas $$OUT1$$ / $$OUT2$$ |
+| Control Bobinas Eje $Y$ | $$GPIO 27$$ ($$Y+$$ ) / $$GPIO 14$$ ($$Y-$$ ) | Pines $$IN3$$ e $$IN4$$ del $$L298N$$ $\rightarrow$ Salidas $$OUT3$$ / $$OUT4$$ |
+
+## 4. Modelado Matemático y Estrategias de Control## 4.1 Dinámica No Lineal de la Planta
+La esfera lunar de masa $m = 0.200\text{ kg}$ está sometida en el espacio tridimensional $(x, y, z)$ a la repulsión no lineal del imán permanente de anillo, la fuerza electromagnética de las 4 bobinas, el amortiguamiento viscoso del aire $b$ y la gravedad $g = 9.81\text{ m/s}^2$:
+$$m\ddot{z} = \frac{k_{\text{mag},z}}{z^3} + k_{b,z}\,u_{z,\text{común}} - m g - b\dot{z}$$ 
+$$m\ddot{x} = k_{\text{destab}}\,x + k_b\,u_x - b\dot{x} + F_{\text{pert},x}$$ 
+$$m\ddot{y} = k_{\text{destab}}\,y + k_b\,u_y - b\dot{y} + F_{\text{pert},y}$$ 
+Donde el término positivo $+k_{\text{destab}}\,x$ representa la rigidez radial negativa inherente a los sistemas de levitación por imanes permanentes (Teorema de Earnshaw), que vuelve inestable el equilibrio lateral en lazo abierto ($u_x = u_y = 0$).
+## 4.2 Ley de Control PID Discreto con Pozo Magnético (Gain Scheduling)
+Para facilitar el posicionamiento inicial desde un radio amplio (~30 mm) y compensar la caída de sensibilidad Hall con la altura, se implementó un controlador PID discreto ($T_s = 0.5\text{ ms}$, frecuencia de muestreo $2\text{ kHz}$) con ganancia programada en dos niveles:
+
+   1. Compensación por Altura ($f_{\text{alt}}$): Escala las ganancias proporcional y derivativa según la altura instantánea estimada por el sensor Hall $Z$: $f_{\text{alt}} = \max\left(0.85, (z / z_0)^2\right)$.
+   2. Embudo / Pozo Magnético ($f_{\text{pozo}}$): Si el error radial $d = \sqrt{e_x^2 + e_y^2}$ supera el umbral de equilibrio ($d > 3\text{ mm}$), el controlador multiplica $K_p$ y $K_d$ hasta un factor $2.2\times$ (con sobreamortiguamiento derivativo de $1.15\times$) para atraer la luna hacia el centro y disipar su energía cinética sin rebotes, estabilizando perturbaciones externas en 300–600 ms.
+   3. Superposición de Trayectorias (Órbita + Giro + Rebote $Z$):
+   * Órbita circular: $x_{\text{ref}}(t) = R_{\text{órb}}\cos(\omega_{\text{órb}}t)$, $y_{\text{ref}}(t) = R_{\text{órb}}\sin(\omega_{\text{órb}}t)$, con diámetro máximo estable de 8 mm a 12 mm antes de saturar el PWM del puente H.
+      * Rotación sobre su eje (Spin): Inyección de una onda senoidal en cuadratura de baja amplitud sobre $u_x$ y $u_y$ para arrastrar la asimetría dipolar del imán interno.
+      * Rebote rítmico vertical: $u_{z,\text{común}}(t) = u_{\text{offset},z} + A_{\text{reb}}\sin(2\pi f_{\text{reb}}t)$.
+      
+## 5. Validación Computacional: Simulador 3D Interactivo (Python) y MATLAB/Simscape
+Previo al ensamblaje físico, el sistema fue validado en tres entornos complementarios: Wokwi (verificación lógica de pines y PWM en navegador), MATLAB/Simscape Multibody (cuerpo rígido 6-DOF Joint) y Python 3.15 ($$Matplotlib$$ ) (simulador 3D interactivo a escala real con telemetría en vivo).
+## 5.1 Script Constructor en MATLAB / Simulink / Simscape Multibody
+
+clear; clc; bdclose('all');
+modelName = 'Levitador_Magnetico_3D';
+new_system(modelName); open_system(modelName);
+
+m_luna = 0.200; g = 9.81; z0 = 0.022;
+k_mag_z = m_luna * g * (z0^3); k_destab = 18.0; k_bobina = 0.0025; b_aire = 0.08;
+assignin('base', 'm_luna', m_luna);
+
+set_param(modelName, 'StopTime', '4.0', 'Solver', 'ode23t', 'MaxStep', '0.001');
+add_block('nesl_utility/Solver Configuration', [modelName '/SolverConfig'], 'Position', [40, 40, 120, 70]);
+add_block('sm_lib/Utilities/Mechanism Configuration', [modelName '/MechConfig'], 'Position', [40, 100, 120, 130]);
+set_param([modelName '/MechConfig'], 'GravityVector', '[0; 0; -9.81]');
+add_block('sm_lib/Frames and Transforms/World Frame', [modelName '/World'], 'Position', [40, 180, 100, 210]);
+add_line(modelName, 'SolverConfig/RConn1', 'World/RConn1');
+add_line(modelName, 'MechConfig/RConn1', 'World/RConn1');
+
+add_block('sm_lib/Body Elements/Cylindrical Solid', [modelName '/Base_Iman'], 'Position', [180, 160, 250, 210]);
+set_param([modelName '/Base_Iman'], 'CylinderRadius', '0.045', 'CylinderLength', '0.013', 'GraphicDiffuseColor', '[0.2 0.2 0.25]');
+add_line(modelName, 'World/RConn1', 'Base_Iman/RConn1');
+
+add_block('sm_lib/Joints/6-DOF Joint', [modelName '/Joint_Luna'], 'Position', [360, 160, 440, 220]);
+set_param([modelName '/Joint_Luna'], 'PxPositionTargetSpecify', 'on', 'PxPositionTargetValue', '0.008', ...
+    'PyPositionTargetSpecify', 'on', 'PyPositionTargetValue', '-0.006', 'PzPositionTargetSpecify', 'on', ...
+    'PzPositionTargetValue', '0.024', 'ActuationMode', 'ForceTorqueInput', 'SensingPosition', 'on', 'SensingVelocity', 'on');
+add_line(modelName, 'World/RConn1', 'Joint_Luna/LConn1');
+
+add_block('sm_lib/Body Elements/Spherical Solid', [modelName '/Esfera_Luna'], 'Position', [520, 165, 590, 215]);
+set_param([modelName '/Esfera_Luna'], 'SphereRadius', '0.035', 'Mass', 'm_luna', 'GraphicDiffuseColor', '[0.95 0.92 0.82]');
+add_line(modelName, 'Joint_Luna/RConn1', 'Esfera_Luna/RConn1');
+save_system(modelName);
+
+## 5.2 Simulador 3D Interactivo a Escala Real en Python 3.15 ($$Matplotlib$$ )
+Ejecutar tras instalar $$pip install matplotlib$$ en la terminal del sistema [1.4.4, 1.4.5] :
+
+import mathimport numpy as npimport matplotlib.pyplot as pltfrom matplotlib.animation import FuncAnimationfrom matplotlib.widgets import Slider, Button
+r_iman_int, r_iman_ext, h_iman = 3.05, 4.50, 1.30   # Imán: 61mm ID, 90mm OD, 13mm espesorr_bobina, h_bobina, dist_bobina = 1.10, 1.30, 1.85  # Bobinas: 22mm OD, 13mm alturamasa, g, z_eq = 0.200, 9.81, 2.2                    # Luna 200g, altura equilibrio 22mmk_mag_z = masa * g * (z_eq**3)k_destab, k_bobina, k_bobina_z, b_aire = 1.4, 0.0075, 0.0052, 0.30
+Kp, Ki, Kd = 520.0, 25.0, 68.0pozo_activo, lazo_cerrado = True, Truediam_orbita_mm, vel_orbita, vel_giro, offset_z_mm, rebote_hz = 0.0, 1.5, 3.0, 0.0, 0.0
+px, py, pz = 1.8, -1.5, 2.3vx = vy = vz = intX = intY = prevErrX = prevErrY = angulo_orbita = angulo_giro = t_sim = 0.0hist_t, hist_posX, hist_posY, hist_posZ, hist_pwmX = [], [], [], [], []estela_x, estela_y, estela_z = [], [], []
+
+plt.style.use('dark_background')fig = plt.figure(figsize=(14.0, 8.2))ax3d = fig.add_subplot(121, projection='3d')
+ax3d.set_xlim(-5.2, 5.2); ax3d.set_ylim(-5.2, 5.2); ax3d.set_zlim(0, 5.2)
+theta = np.linspace(0, 2 * np.pi, 80)for z_n in [0.0, h_iman]:
+    ax3d.plot(r_iman_ext * np.cos(theta), r_iman_ext * np.sin(theta), np.zeros_like(theta) + z_n, color="#78909c", lw=2.5)
+    ax3d.plot(r_iman_int * np.cos(theta), r_iman_int * np.sin(theta), np.zeros_like(theta) + z_n, color="#546e7a", lw=2.0)
+ax3d.plot(3.0 * np.cos(theta), 3.0 * np.sin(theta), np.zeros_like(theta) + z_eq, ':', lw=1.2, color="#69f0ae", alpha=0.5)
+def bob_3d(cx, cy):
+    tb = np.linspace(0, 2 * np.pi, 36)
+    b1, = ax3d.plot(cx + r_bobina * np.cos(tb), cy + r_bobina * np.sin(tb), np.zeros_like(tb), color="#d97724", lw=2)
+    b2, = ax3d.plot(cx + r_bobina * np.cos(tb), cy + r_bobina * np.sin(tb), np.zeros_like(tb) + h_bobina, color="#d97724", lw=3.5)
+    return b1, b2
+bob_Xp, bob_Xn = bob_3d(dist_bobina, 0.0), bob_3d(-dist_bobina, 0.0)bob_Yp, bob_Yn = bob_3d(0.0, dist_bobina), bob_3d(0.0, -dist_bobina)orbita_obj, = ax3d.plot([], [], [], '--', lw=1.2, color="#00e5ff", alpha=0.6)estela_linea, = ax3d.plot([], [], [], '-', lw=1.5, color="#ffd54f", alpha=0.8)luna_punto, = ax3d.plot([px], [py], [pz], 'o', markersize=28, color="#f5eab8", markeredgecolor="orange")marca_giro, = ax3d.plot([], [], [], '-', lw=3, color="#ff3d00")
+ax_tel = fig.add_subplot(222)
+ax_tel.grid(True, alpha=0.25)linea_posX, = ax_tel.plot([], [], color="cyan", lw=1.6, label="Pos X (mm)")linea_posY, = ax_tel.plot([], [], color="#00e676", lw=1.6, label="Pos Y (mm)")linea_posZ, = ax_tel.plot([], [], color="#ffd54f", lw=2.0, label="Delta Z (mm)")linea_pwmX, = ax_tel.plot([], [], color="#ff5252", alpha=0.65, label="PWM X (x0.01)")
+ax_tel.legend(loc="upper right", fontsize=8, ncol=2)
+plt.subplots_adjust(left=0.05, right=0.96, bottom=0.38, wspace=0.22)
+s_kp   = Slider(plt.axes([0.58, 0.29, 0.35, 0.022]), 'Kp Base ', 0.0, 950.0, valinit=Kp)s_ki   = Slider(plt.axes([0.58, 0.25, 0.35, 0.022]), 'Ki Base ', 0.0, 100.0, valinit=Ki)s_kd   = Slider(plt.axes([0.58, 0.21, 0.35, 0.022]), 'Kd Base ', 0.0, 160.0, valinit=Kd)s_diam = Slider(plt.axes([0.58, 0.16, 0.35, 0.022]), 'Diam Orbita (mm) ', 0.0, 14.0, valinit=diam_orbita_mm)s_vorb = Slider(plt.axes([0.58, 0.12, 0.35, 0.022]), 'Vel Orbita (rad/s) ', -4.0, 4.0, valinit=vel_orbita)s_vrot = Slider(plt.axes([0.58, 0.08, 0.35, 0.022]), 'Rotacion Eje ', -8.0, 8.0, valinit=vel_giro)s_offz = Slider(plt.axes([0.58, 0.04, 0.35, 0.022]), 'Offset Z (mm) ', -4.5, 4.5, valinit=offset_z_mm)s_rebz = Slider(plt.axes([0.58, 0.005, 0.35, 0.022]), 'Rebote Z (Hz) ', 0.0, 2.5, valinit=rebote_hz)
+def upd(val):
+    global Kp, Ki, Kd, diam_orbita_mm, vel_orbita, vel_giro, offset_z_mm, rebote_hz
+    Kp, Ki, Kd = s_kp.val, s_ki.val, s_kd.val
+    diam_orbita_mm, vel_orbita, vel_giro = s_diam.val, s_vorb.val, s_vrot.val
+    offset_z_mm, rebote_hz = s_offz.val, s_rebz.valfor s in (s_kp, s_ki, s_kd, s_diam, s_vorb, s_vrot, s_offz, s_rebz): s.on_changed(upd)
+btn_soltar = Button(plt.axes([0.04, 0.22, 0.16, 0.055]), 'Soltar Lejos (2.8cm)', color="#00695c")btn_pozo   = Button(plt.axes([0.22, 0.22, 0.16, 0.055]), 'Pozo Magnetico: ON', color="#1565c0")btn_pert   = Button(plt.axes([0.04, 0.14, 0.16, 0.055]), 'Empujar con Dedo', color="#263238")btn_lazo   = Button(plt.axes([0.22, 0.14, 0.16, 0.055]), 'PID: ON (Cerrado)', color="#1b5e20")
+def soltar(e):
+    global px, py, pz, vx, vy, vz, intX, intY
+    ang = np.random.uniform(0, 2 * np.pi)
+    px, py, pz = 2.8 * math.cos(ang), 2.8 * math.sin(ang), 2.25
+    vx = vy = vz = intX = intY = 0.0
+    estela_x.clear(); estela_y.clear(); estela_z.clear()def t_pozo(e):
+    global pozo_activo; pozo_activo = not pozo_activo
+    btn_pozo.label.set_text('Pozo Magnetico: ON' if pozo_activo else 'Pozo Magnetico: OFF')def empujar(e):
+    global vx, vy; vx += 3.2; vy -= 2.3def t_lazo(e):
+    global lazo_cerrado, intX, intY; lazo_cerrado = not lazo_cerrado; intX = intY = 0.0
+    btn_lazo.label.set_text('PID: ON (Cerrado)' if lazo_cerrado else 'PID: OFF (Earnshaw)')
+btn_soltar.on_clicked(soltar); btn_pozo.on_clicked(t_pozo); btn_pert.on_clicked(empujar); btn_lazo.on_clicked(t_lazo)
+dt = 0.005def animar(frame):
+    global px, py, pz, vx, vy, vz, intX, intY, prevErrX, prevErrY, angulo_orbita, angulo_giro, t_sim
+    radio_cm = (diam_orbita_mm / 2.0) / 10.0; en_captura = False; pwmX = pwmY = pwmZ = 0.0
+    for _ in range(4):
+        t_sim += dt; angulo_orbita += vel_orbita * dt
+        errX = radio_cm * math.cos(angulo_orbita) - px; errY = radio_cm * math.sin(angulo_orbita) - py
+        dist = math.hypot(errX, errY)
+        if lazo_cerrado:
+            f_alt = max(0.85, (pz / z_eq)**2)
+            if pozo_activo and dist > 0.3:
+                en_captura = True; f_pozo = min(2.2, 1.0 + dist * 0.45)
+                kp_a, kd_a = Kp * f_pozo * f_alt, Kd * f_pozo * 1.15 * f_alt
+            else:
+                en_captura = False; kp_a, kd_a = Kp * f_alt, Kd * f_alt
+            intX = float(np.clip(intX + errX * dt, -2.5, 2.5)); intY = float(np.clip(intY + errY * dt, -2.5, 2.5))
+            pwmX = float(np.clip(kp_a * errX + Ki * intX + kd_a * ((errX - prevErrX) / dt), -1023, 1023))
+            pwmY = float(np.clip(kp_a * errY + Ki * intY + kd_a * ((errY - prevErrY) / dt), -1023, 1023))
+            prevErrX, prevErrY = errX, errY
+            onda_z = 210.0 * math.sin(2.0 * math.pi * rebote_hz * t_sim) if rebote_hz > 0 else 0.0
+            pwmZ = float(np.clip((offset_z_mm * 52.0) + onda_z, -250, 250))
+        else: pwmX = pwmY = pwmZ = 0.0
+        Fz = (k_mag_z / (max(pz, 0.6)**3)) + (k_bobina_z * pwmZ) - (masa * g) - (b_aire * vz)
+        Fx = (k_destab * px) + (k_bobina * pwmX) - (b_aire * vx); Fy = (k_destab * py) + (k_bobina * pwmY) - (b_aire * vy)
+        vx += (Fx / masa) * dt; vy += (Fy / masa) * dt; vz += (Fz / masa) * dt
+        px += vx * dt; py += vy * dt; pz += vz * dt
+        if math.hypot(px, py) > 4.5:
+            px, py, pz, vx, vy, vz, intX, intY = 0.0, 0.0, z_eq, 0.0, 0.0, 0.0, 0.0, 0.0
+            estela_x.clear(); estela_y.clear(); estela_z.clear()
+    orbita_obj.set_data(radio_cm * np.cos(theta), radio_cm * np.sin(theta)); orbita_obj.set_3d_properties(np.zeros_like(theta) + pz)
+    estela_x.append(px); estela_y.append(py); estela_z.append(pz)
+    if len(estela_x) > 80: estela_x.pop(0); estela_y.pop(0); estela_z.pop(0)
+    estela_linea.set_data(estela_x, estela_y); estela_linea.set_3d_properties(estela_z)
+    angulo_giro += vel_giro * (dt * 4)
+    luna_punto.set_data([px], [py]); luna_punto.set_3d_properties([pz])
+    luna_punto.set_color("#80deea" if en_captura else "#f5eab8")
+    marca_giro.set_data([px, px + 0.75 * math.cos(angulo_giro)], [py, py + 0.75 * math.sin(angulo_giro)]); marca_giro.set_3d_properties([pz, pz])
+    for (b1, b2), val in [(bob_Xp, pwmX + pwmZ), (bob_Xn, -pwmX + pwmZ), (bob_Yp, pwmY + pwmZ), (bob_Yn, -pwmY + pwmZ)]:
+        col = (min(1.0, 0.5 + max(0.0, val) / 1023.0), 0.3, 0.1); b1.set_color(col); b2.set_color(col)
+    hist_t.append(t_sim); hist_posX.append(px * 10.0); hist_posY.append(py * 10.0); hist_posZ.append((pz - z_eq) * 10.0); hist_pwmX.append(pwmX * 0.01)
+    if len(hist_t) > 160: hist_t.pop(0); hist_posX.pop(0); hist_posY.pop(0); hist_posZ.pop(0); hist_pwmX.pop(0)
+    linea_posX.set_data(hist_t, hist_posX); linea_posY.set_data(hist_t, hist_posY); linea_posZ.set_data(hist_t, hist_posZ); linea_pwmX.set_data(hist_t, hist_pwmX)
+    ax_tel.set_xlim(max(0.0, t_sim - 3.2), max(3.2, t_sim)); ax_tel.set_ylim(-15, 15)
+    return luna_punto, marca_giro, estela_linea, linea_posX, linea_posY, linea_posZ, linea_pwmX
+ani = FuncAnimation(fig, animar, interval=20, blit=False, cache_frame_data=False)
+plt.show()
+
+## 6. Código Firmware Unificado para ESP32 (C++ / Arduino IDE)
+El siguiente firmware integra todas las funcionalidades validadas en un único archivo listo para cargar en el ESP32-WROOM-32 (38 pines). Crea la red Wi-Fi $$Levitador_PID$$ (contraseña: $$12345678$$ , dirección web: $$http://192.168.4.1$$ ) para ajustar parámetros en vivo mientras transmite telemetría a $$115200$$ baudios hacia el Serial Plotter:
+
+#include <Arduino.h>#include <WiFi.h>#include <WebServer.h>
+// --- CONFIGURACIÓN RED WI-FI (Access Point) ---const char* ssid = "Levitador_PID";const char* pass = "12345678";WebServer server(80);
+// --- PINES ESP32 (38 PINES) ---const int HALL_X = 34;const int HALL_Y = 35;const int HALL_Z = 32; // Sensor de altura / presencia
+const int IN1_X_POS = 25;const int IN2_X_NEG = 26;const int IN3_Y_POS = 27;const int IN4_Y_NEG = 14;
+const int FREQ_PWM = 25000; // 25 kHz ultrasónico silenciosoconst int RES_PWM  = 10;    // Resolución 10 bits (0 - 1023)
+// --- PARÁMETROS AJUSTABLES DESDE INTERFAZ WEB ---float Kp = 2.2;float Ki = 0.02;float Kd = 13.5;
+float radioOrbita = 0.0;    // Amplitud en cuentas ADC (0 = centro fijo, max ~110)float velOrbita   = 0.002;  // Velocidad angular orbitalfloat velGiro     = 0.004;  // Velocidad rotación sobre su propio ejefloat fuerzaGiro  = 26.0;   // Intensidad de arrastre rotatorioint   offsetZ     = 0;      // Ajuste manual altura Z (-120 a +120 PWM)float freqReboteZ = 0.0;    // Frecuencia rebote rítmico Z en Hz (0.0 a 2.5 Hz)int   escalonX    = 0;      // Perturbación escalón para pruebas en vivo
+// --- VARIABLES INTERNAS DEL CONTROLADOR ---int centroX = 2048, centroY = 2048, reposoZ = 2048;float errorPrevX = 0, integralX = 0;float errorPrevY = 0, integralY = 0;float anguloOrbita = 0.0, anguloGiro = 0.0;
+unsigned long tiempoEstable = 0;unsigned long ultimaTelemetria = 0;bool lunaAtrapada = false;
+// --- PÁGINA WEB EMBEBIDA ---const char index_html[] PROGMEM = R"rawliteral(
+<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Control PID Levitador 3D</title>
+<style>
+  body{font-family:sans-serif;background:#121212;color:#eee;max-width:480px;margin:auto;padding:12px}
+  h2{color:#4fc3f7;text-align:center;margin:6px 0}
+  .card{background:#1e1e1e;padding:10px;border-radius:10px;margin-bottom:10px}
+  label{display:flex;justify-content:space-between;font-size:14px;font-weight:bold;margin-bottom:2px}
+  input[type=range]{width:100%;margin-bottom:6px}
+  button{width:100%;padding:11px;background:#0288d1;color:#fff;border:none;border-radius:8px;font-size:15px;margin-top:5px}
+</style></head><body>
+<h2>Control Digital PID - Levitador</h2>
+<div class="card">
+  <label>Kp (Proporcional): <span id="v_kp">2.2</span></label>
+  <input type="range" min="0.2" max="6.0" step="0.1" value="2.2" oninput="u('kp',this.value)">
+  <label>Ki (Integral): <span id="v_ki">0.02</span></label>
+  <input type="range" min="0.00" max="0.20" step="0.01" value="0.02" oninput="u('ki',this.value)">
+  <label>Kd (Derivativo): <span id="v_kd">13.5</span></label>
+  <input type="range" min="0.0" max="35.0" step="0.5" value="13.5" oninput="u('kd',this.value)">
+</div>
+<div class="card">
+  <label>Radio Órbita (ADC): <span id="v_orb">0</span></label>
+  <input type="range" min="0" max="110" step="5" value="0" oninput="u('orb',this.value)">
+  <label>Velocidad Giro Eje: <span id="v_gir">0.004</span></label>
+  <input type="range" min="-0.015" max="0.015" step="0.001" value="0.004" oninput="u('gir',this.value)">
+  <label>Offset Altura Z: <span id="v_offz">0</span></label>
+  <input type="range" min="-120" max="120" step="10" value="0" oninput="u('offz',this.value)">
+  <label>Rebote Rítmico Z (Hz): <span id="v_reb">0.0</span></label>
+  <input type="range" min="0.0" max="2.5" step="0.1" value="0.0" oninput="u('reb',this.value)">
+</div>
+<button onclick="fetch('/step')">Aplicar Escalón (Step Response)</button>
+<button style="background:#2e7d32" onclick="fetch('/cal')">Recalibrar Cero (Sin Luna)</button>
+<script>function u(p,v){document.getElementById('v_'+p).innerText=v;fetch('/set?'+p+'='+v);}</script>
+</body></html>
+)rawliteral";
+void calibrarCentro() {
+  long sx = 0, sy = 0, sz = 0;
+  for (int i = 0; i < 100; i++) {
+    sx += analogRead(HALL_X);
+    sy += analogRead(HALL_Y);
+    sz += analogRead(HALL_Z);
+    delay(4);
+  }
+  centroX = sx / 100;
+  centroY = sy / 100;
+  reposoZ = sz / 100;
+}
+void setup() {
+  Serial.begin(115200);
+  ledcAttach(IN1_X_POS, FREQ_PWM, RES_PWM);
+  ledcAttach(IN2_X_NEG, FREQ_PWM, RES_PWM);
+  ledcAttach(IN3_Y_POS, FREQ_PWM, RES_PWM);
+  ledcAttach(IN4_Y_NEG, FREQ_PWM, RES_PWM);
+
+  delay(600);
+  calibrarCentro();
+
+  WiFi.softAP(ssid, pass);
+  server.on("/", []() { server.send(200, "text/html", index_html); });
+  server.on("/set", []() {
+    if (server.hasArg("kp"))   Kp = server.arg("kp").toFloat();
+    if (server.hasArg("ki"))   Ki = server.arg("ki").toFloat();
+    if (server.hasArg("kd"))   Kd = server.arg("kd").toFloat();
+    if (server.hasArg("orb"))  radioOrbita = server.arg("orb").toFloat();
+    if (server.hasArg("gir"))  velGiro = server.arg("gir").toFloat();
+    if (server.hasArg("offz")) offsetZ = server.arg("offz").toInt();
+    if (server.hasArg("reb"))  freqReboteZ = server.arg("reb").toFloat();
+    server.send(200, "text/plain", "OK");
+  });
+  server.on("/step", []() { escalonX = (escalonX == 0) ? 120 : 0; server.send(200, "text/plain", "STEP"); });
+  server.on("/cal",  []() { calibrarCentro(); server.send(200, "text/plain", "CAL"); });
+  server.begin();
+}
+void loop() {
+  server.handleClient();
+
+  int valX = analogRead(HALL_X);
+  int valY = analogRead(HALL_Y);
+  int valZ = analogRead(HALL_Z);
+
+  // Trayectoria orbital en X, Y
+  anguloOrbita += velOrbita;
+  if (anguloOrbita > TWO_PI) anguloOrbita -= TWO_PI;
+  float refX = centroX + escalonX + (lunaAtrapada ? radioOrbita * cos(anguloOrbita) : 0);
+  float refY = centroY + (lunaAtrapada ? radioOrbita * sin(anguloOrbita) : 0);
+
+  float errorX = refX - valX;
+  float errorY = refY - valY;
+  float distancia = sqrt(errorX * errorX + errorY * errorY);
+  float deltaZ = abs(valZ - reposoZ);
+
+  float salidaX = 0, salidaY = 0;
+
+  if (distancia > 1450) {
+    ledcWrite(IN1_X_POS, 0); ledcWrite(IN2_X_NEG, 0);
+    ledcWrite(IN3_Y_POS, 0); ledcWrite(IN4_Y_NEG, 0);
+    integralX = 0; integralY = 0;
+    lunaAtrapada = false;
+    tiempoEstable = millis();
+  } else {
+    if (distancia < 130) {
+      if (millis() - tiempoEstable > 400) lunaAtrapada = true;
+    } else {
+      tiempoEstable = millis();
+      lunaAtrapada = false;
+    }
+
+    // Pozo Magnético adaptativo (Gain Scheduling)
+    float factorPozo = lunaAtrapada ? 1.0 : 1.65;
+    float kpAct = Kp * factorPozo;
+    float kdAct = Kd * (lunaAtrapada ? 1.0 : 1.80);
+
+    integralX = constrain(integralX + errorX, -400, 400);
+    salidaX = (kpAct * errorX) + (Ki * integralX) + (kdAct * (errorX - errorPrevX));
+    errorPrevX = errorX;
+
+    integralY = constrain(integralY + errorY, -400, 400);
+    salidaY = (kpAct * errorY) + (Ki * integralY) + (kdAct * (errorY - errorPrevY));
+    errorPrevY = errorY;
+
+    // Rotación sobre su propio eje cuando está estabilizada
+    if (lunaAtrapada) {
+      anguloGiro += velGiro;
+      if (anguloGiro > TWO_PI) anguloGiro -= TWO_PI;
+      if (anguloGiro < 0) anguloGiro += TWO_PI;
+      salidaX += sin(anguloGiro) * fuerzaGiro;
+      salidaY += cos(anguloGiro) * fuerzaGiro;
+    }
+
+    // Modulación vertical Z (Offset manual + Rebote rítmico senoidal)
+    float ondaRebote = (freqReboteZ > 0.05) ? (140.0 * sin(TWO_PI * freqReboteZ * (millis() / 1000.0))) : 0.0;
+    float pwmComunZ = constrain(offsetZ + ondaRebote, -180, 180);
+
+    salidaX = constrain(salidaX + pwmComunZ, -1023, 1023);
+    salidaY = constrain(salidaY + pwmComunZ, -1023, 1023);
+
+    moverBobina(IN1_X_POS, IN2_X_NEG, (int)salidaX);
+    moverBobina(IN3_Y_POS, IN4_Y_NEG, (int)salidaY);
+  }
+
+  // Telemetría Serial Plotter (50 Hz)
+  if (millis() - ultimaTelemetria >= 20) {
+    ultimaTelemetria = millis();
+    Serial.print("Error_X:");  Serial.print(errorX);
+    Serial.print(",Error_Y:"); Serial.print(errorY);
+    Serial.print(",Hall_Z:");  Serial.print(deltaZ);
+    Serial.print(",PWM_X:");   Serial.print(salidaX);
+    Serial.print(",PWM_Y:");   Serial.println(salidaY);
+  }
+
+  delayMicroseconds(500);
+}
+void moverBobina(int pinPos, int pinNeg, int pwm) {
+  if (pwm > 0) { ledcWrite(pinPos, pwm); ledcWrite(pinNeg, 0); }
+  else         { ledcWrite(pinPos, 0);   ledcWrite(pinNeg, -pwm); }
+}
+
+## 7. Referencias Bibliográficas y Documentación Técnica
+
+   1. Earnshaw, S. (1842). On the Nature of the Molecular Forces which Regulate the Constitution of the Luminiferous Ether. Transactions of the Cambridge Philosophical Society, Vol. 7, pp. 97–112. (Fundamento teórico de la inestabilidad estática en campos ferromagnéticos permanentes).
+   2. Åström, K. J., & Hägglund, T. (2006). Advanced PID Control. ISA - The Instrumentation, Systems, and Automation Society. (Diseño de controladores PID discretos, filtrado derivativo, anti-windup y técnicas de Gain Scheduling).
+   3. Ogata, K. (2010). Modern Control Engineering (5th ed.). Prentice Hall. (Análisis de estabilidad en lazo cerrado, respuesta al escalón y modelado en espacio de estados de sistemas electromecánicos no lineales).
+   4. HCNT Levitation Technology. (s.f.). How to make the levitating moon lamp? — Maglev Kit, Sensor Array & Wireless Inductive LED Architecture [0.6.1, 0.6.6] . Disponible en [HCNT Levitation](https://hcnt.com/how-to-make-levitating-moon-lamp/) [0.6.1] .
+   5. Gingko Design. (2020). Smart Moon Lamp — Instruction Manual & Magnetic Suspension Operating Guidelines [0.6.2] . Disponible en [Gingko Design Manual](https://gingkodesign.com/wp-content/uploads/2020/12/Smart-Moon-Lamp-Instruction-Manual-1.pdf) [0.6.2] .
+   6. Espressif Systems. (2023). ESP32-WROOM-32 Datasheet & Technical Reference Manual (ADC de 12 bits y periférico LEDC PWM de alta frecuencia).
+   7. STMicroelectronics. (2000). L298 Dual Full-Bridge Driver Datasheet (Etapa de potencia de doble puente H de hasta 2 A por canal).
+   8. JST Mfg. Co. / Keszoox Technical Guide. (s.f.). JST Connector Types Explained: SH, GH, PH, XH & ZH Pitch Specifications [1.3.2, 1.3.6, 1.3.7, 1.3.8] . Disponible en [Keszoox JST Guide](https://keszoox.com/blogs/news/jst-connector-types-guide) [1.3.2] .
+   9. Python Software Foundation & Matplotlib Development Team. (2026). Python 3.15.2 Release Notes & Matplotlib 3D Animation Framework [1.4.4, 1.4.5] . Disponible en [Python.org](https://www.python.org/downloads/release/python-3152/) [1.4.5] .
+   
+## 8. Bitácora Cronológica y Trazabilidad de Evolución del Proyecto
+Para preservar el contexto histórico y metodológico de cómo fue madurando el diseño desde la idea inicial hasta la solución definitiva, la siguiente tabla resume cronológicamente cada iteración del proyecto:
+
+| Fase / Iteración | Planteamiento o Necesidad Investigada | Alternativas Evaluadas | Decisión Adoptada y Justificación |
+| Fase 1: Análisis Base | Comprender el principio físico de la lámpara HCNT y desarmar la tarjeta interna $$HCNT-SIM-E-B-V1.1$$ . | Mantener control analógico vs. migración a control digital programable. | Se identificaron los 3 sensores Hall de 3 pines, el chip $$HCNT-16$$ , el OpAmp de 14 pines, el interruptor $$4066$$ , los 8 transistores $$B772$$ /$$D882$$ y los trimpots azules (calibración de offset cero). |
+| Fase 2: Selección de Microcontrolador | Elegir un controlador capaz de ejecutar un lazo PID rápido y ofrecer conectividad para exposición universitaria. | • Arduino Nano (16 MHz, ADC 10-bit)• $$ESP32-WROOM-32$$ (30 vs. 38 pines)• $$ESP32-S3 N16R8$$ (doble USB-C) | Elegido: $$ESP32-WROOM-32$$ (38 pines, chip $$CH340$$ ). Ofrece 240 MHz, ADC de 12 bits, PWM ultrasónico nativo (25 kHz), Wi-Fi para interfaz web y mapeo estándar de pines con 8 GPIO adicionales libres. |
+| Fase 3: Etapa de Potencia y Alimentación | Evitar soldar sobre pistas SMD frágiles y prevenir sobrecarga del regulador lineal original. | • Usar puentes H internos $$B772$$ /$$D882$$ • $$L298N$$ Rojo vs. $$L298N$$ Azul SMD• Fuente original 12 V 1 A vs. 2 A / 3 A | Elegidos: $$L298N$$ Azul SMD + Fuente $$12 V / 2 A$$ . El módulo azul incluye LEDs de estado por salida ($$L1$$ –$$L4$$ ), pulsador $$SW1$$ para el regulador de 5 V hacia el $$VIN$$ del ESP32 y ocupa menos espacio. |
+| Fase 4: Arquitectura de Conmutación Dual | Permitir mostrar el Modo Original de fábrica y el Modo ESP32 en vivo sin dañar la placa ni cortar cables. | • Interruptores mecánicos $$4PDT$$ (12 pines)• Banco de 8 relés (5 V vs. 12 V)• Matriz de puentes en protoboard $$MB-102$$ | Elegida: Matriz en Protoboard $$MB-102$$ (830 pts) con bloques agrupados de 4 cables Dupont. Elimina costos/escasez de interruptores $$4PDT$$ , evita sobrecargar el regulador de 5 V con relés y permite alimentar los Hall a $$3V3$$ sin divisores. La placa original queda alimentada solo para encender los LEDs. |
+| Fase 5: Estudio de Altura y Despegue | Evaluar si la luna puede despegar sola desde reposo (como módulos con elevador) o variar su altura $Z$. | • Solo software con 4 bobinas laterales• 5ª bobina vertical externa + MOSFET• Modulación común $u_{z,\text{común}}$ en 4 bobinas | Se demostró que el despegue desde $z=0$ es físicamente imposible sin actuador vertical (requiere 5ª bobina externa + aro guía). Se implementó modulación común en las 4 bobinas para variar la altura $\pm 4.5\text{ mm}$ y crear rebote rítmico sin piezas extra. |
+| Fase 6: Ensayo con Imán Desnudo | Analizar el comportamiento al sustituir la esfera lunar (200 g) por un imán de neodimio ($40\times 5\text{ mm}$, 47 g). | Mantener mismos parámetros PID vs. reajuste de ganancias e inercia. | El imán solo levita 10–20 mm más alto por menor masa, exigiendo aumentar $K_p$ y $K_d$ (compensación $1/z^3$) y añadir un disco ligero para evitar el vuelco (flipping) por baja inercia rotacional. |
+| Fase 7: Algoritmos Avanzados de Control | Facilitar el posicionamiento inicial sin pericia manual y añadir movimientos demostrativos. | • PID lineal estándar• Pozo Magnético (Gain Scheduling)• Órbita + Rotación + Rebote rítmico $Z$ | Se diseñó el algoritmo de Pozo Magnético (aumenta $K_p$ y $K_d$ hasta $2.2\times$ fuera del radio de 3 mm) para atrapar la luna en un radio de ~30 mm y rechazar empujes en 300–600 ms, sumando órbita (hasta 12 mm Ø), giro axial y rebote en $Z$. |
+| Fase 8: Simulación 3D y Calibración Real | Validar código y física antes del ensamble físico con dimensiones reales medidas ($90\times 61\times 13\text{ mm}$, bobinas $22\times 13\text{ mm}$, 200 g). | • MATLAB / Simulink / Simscape Multibody• Wokwi (circuito virtual en navegador)• Python 3.15 + $$Matplotlib$$ 3D a escala real | Se desarrollaron los tres entornos: Wokwi validó el firmware C++; Simscape modeló la dinámica rígida 6-DOF; y Python 3.15 generó la animación 3D interactiva a escala real con telemetría en vivo ($X, Y, Z$ y PWM), dejando la calibración fina lista para ejecutarse vía web en el ESP32. |
+
+

@@ -1,0 +1,6 @@
+{
+  "name": "Manuscrito Rev. Fac. Ing. UCV — Levitación Magnética PID",
+  "description": "Documento técnico y artículo científico conforme a las Normas para Autores de la Revista de la Facultad de Ingeniería UCV (Versión 2026-1), con simulación física, auditoría normativa, apéndices de código fuente y exportación editable en Word (.docx).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
