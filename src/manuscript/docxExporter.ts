@@ -6,6 +6,7 @@ import {
   ImageRun,
   LevelFormat,
   Packer,
+  PageBreak,
   PageNumber,
   Paragraph,
   ShadingType,
@@ -13,19 +14,23 @@ import {
   TableCell,
   TableRow,
   TextRun,
+  VerticalAlign,
   WidthType,
 } from 'docx';
 import {
   ABBREVIATIONS,
   AuthorMetadata,
+  COVER_LOGOS,
   ExperimentalSlotsState,
+  GREEK_SYMBOLS,
   MANUSCRIPT_ABSTRACT,
   MANUSCRIPT_FIGURES,
   MANUSCRIPT_PROSE,
   MANUSCRIPT_TITLES,
   NOMENCLATURE,
+  PROJECT_AUTHORS,
   REFERENCES,
-  RESERVED_EXPERIMENTAL_SLOTS,
+  SUBSCRIPTS,
   TABLE_1_SPECS,
   TABLE_2_SIM_METRICS,
   TABLE_3_PROTOCOL,
@@ -139,13 +144,6 @@ function equationBlock(eqRuns: TextRun[], eqNumber: string): Table {
   });
 }
 
-/**
- * Tabla estrictamente conforme al Reglamento Rev. Fac. Ing. UCV Ver. 2026-1 (p. 14–16):
- * - Título 10 pt centrado sobre la tabla ("Tabla N." en negrita)
- * - Encabezados centrados en negrita 10 pt con tableHeader: true
- * - CERO líneas horizontales internas entre filas de datos, CERO líneas verticales
- * - cantSplit: true en cada fila para evitar cortes entre páginas
- */
 function buildUcvTable(tableData: TableData): Array<Paragraph | Table> {
   const solidBorder = { style: BorderStyle.SINGLE, size: 6, color: '000000' };
   const noneBorder = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
@@ -179,7 +177,7 @@ function buildUcvTable(tableData: TableData): Array<Paragraph | Table> {
     return new TableRow({
       cantSplit: true,
       children: row.map(
-        (cell, colIdx) =>
+        (cell) =>
           new TableCell({
             borders: {
               top: noneBorder,
@@ -190,7 +188,7 @@ function buildUcvTable(tableData: TableData): Array<Paragraph | Table> {
             margins: { top: 55, bottom: 55, left: 80, right: 80 },
             children: [
               new Paragraph({
-                alignment: colIdx === 0 ? AlignmentType.LEFT : AlignmentType.LEFT,
+                alignment: AlignmentType.LEFT,
                 spacing: { line: SINGLE_LINE, after: 0 },
                 children: [tRun(cell, { size: 20 })],
               }),
@@ -239,9 +237,6 @@ function buildUcvTable(tableData: TableData): Array<Paragraph | Table> {
   return elements;
 }
 
-/**
- * Tablas sin bordes para Abreviaturas y Nomenclatura (Reglamento p. 12–13).
- */
 function buildBorderlessListTable(
   rows: Array<{ col1: string; col2: string; col3?: string; italicFirst?: boolean }>
 ): Table {
@@ -368,71 +363,147 @@ function buildFigureBlock(
   ];
 }
 
-function buildReservedSlotBox(
-  title: string,
-  guidance: string,
-  recommendedFormat: string,
-  caption: string
+function buildInstitutionalCoverPage(
+  meta: AuthorMetadata,
+  ucvLogoBytes: Uint8Array,
+  fiLogoBytes: Uint8Array
 ): Array<Paragraph | Table> {
-  const dashed = { style: BorderStyle.DASHED, size: 8, color: '92400E' };
-  const dotIdx = caption.indexOf('.');
-  const figPrefix = dotIdx > 0 ? caption.slice(0, dotIdx + 1) : '';
-  const figRest = dotIdx > 0 ? caption.slice(dotIdx + 1) : caption;
+  const noneBorder = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
+  const borderless = {
+    top: noneBorder,
+    bottom: noneBorder,
+    left: noneBorder,
+    right: noneBorder,
+    insideHorizontal: noneBorder,
+    insideVertical: noneBorder,
+  };
+
+  const headerTable = new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    borders: borderless,
+    rows: [
+      new TableRow({
+        cantSplit: true,
+        children: [
+          new TableCell({
+            width: { size: 18, type: WidthType.PERCENTAGE },
+            verticalAlign: VerticalAlign.CENTER,
+            children: [
+              new Paragraph({
+                alignment: AlignmentType.CENTER,
+                children: [
+                  new ImageRun({
+                    data: ucvLogoBytes,
+                    type: 'png',
+                    transformation: { width: 82, height: 82 },
+                  }),
+                ],
+              }),
+            ],
+          }),
+          new TableCell({
+            width: { size: 64, type: WidthType.PERCENTAGE },
+            verticalAlign: VerticalAlign.CENTER,
+            children: [
+              'Universidad Central de Venezuela',
+              'Facultad de Ingeniería',
+              'Escuela de Ingeniería Mecánica',
+              meta.department,
+              meta.course,
+            ].map(
+              (line) =>
+                new Paragraph({
+                  alignment: AlignmentType.CENTER,
+                  spacing: { line: SINGLE_LINE, after: 30 },
+                  children: [tRun(line, { size: 24, bold: true })],
+                })
+            ),
+          }),
+          new TableCell({
+            width: { size: 18, type: WidthType.PERCENTAGE },
+            verticalAlign: VerticalAlign.CENTER,
+            children: [
+              new Paragraph({
+                alignment: AlignmentType.CENTER,
+                children: [
+                  new ImageRun({
+                    data: fiLogoBytes,
+                    type: 'png',
+                    transformation: { width: 82, height: 78 },
+                  }),
+                ],
+              }),
+            ],
+          }),
+        ],
+      }),
+    ],
+  });
+
+  const authorsTable = new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    borders: borderless,
+    rows: [
+      new TableRow({
+        cantSplit: true,
+        children: [
+          new TableCell({
+            width: { size: 35, type: WidthType.PERCENTAGE },
+            children: [new Paragraph({ children: [] })],
+          }),
+          new TableCell({
+            width: { size: 20, type: WidthType.PERCENTAGE },
+            children: [
+              new Paragraph({
+                spacing: { line: SINGLE_LINE, after: 60 },
+                children: [tRun('Profesor:', { size: 24, bold: true })],
+              }),
+              new Paragraph({
+                spacing: { line: SINGLE_LINE, after: 40 },
+                children: [tRun('Realizado por:', { size: 24, bold: true })],
+              }),
+            ],
+          }),
+          new TableCell({
+            width: { size: 45, type: WidthType.PERCENTAGE },
+            children: [
+              new Paragraph({
+                spacing: { line: SINGLE_LINE, after: 60 },
+                children: [tRun(meta.professor, { size: 24 })],
+              }),
+              ...PROJECT_AUTHORS.map(
+                (a) =>
+                  new Paragraph({
+                    spacing: { line: SINGLE_LINE, after: 40 },
+                    children: [tRun(`${a.name} — C.I. ${a.ci}`, { size: 24 })],
+                  })
+              ),
+            ],
+          }),
+        ],
+      }),
+    ],
+  });
 
   return [
-    new Table({
-      width: { size: 100, type: WidthType.PERCENTAGE },
-      borders: {
-        top: dashed,
-        bottom: dashed,
-        left: dashed,
-        right: dashed,
-        insideHorizontal: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
-        insideVertical: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
-      },
-      rows: [
-        new TableRow({
-          cantSplit: true,
-          children: [
-            new TableCell({
-              shading: { type: ShadingType.CLEAR, fill: 'FEF3C7', color: 'auto' },
-              margins: { top: 200, bottom: 200, left: 220, right: 220 },
-              children: [
-                new Paragraph({
-                  alignment: AlignmentType.CENTER,
-                  spacing: { after: 80, line: SINGLE_LINE },
-                  children: [tRun(title, { size: 22, bold: true, color: '78350F' })],
-                }),
-                new Paragraph({
-                  alignment: AlignmentType.CENTER,
-                  spacing: { after: 60, line: SINGLE_LINE },
-                  children: [tRun(guidance, { size: 20, color: '44403C' })],
-                }),
-                new Paragraph({
-                  alignment: AlignmentType.CENTER,
-                  spacing: { after: 0, line: SINGLE_LINE },
-                  children: [
-                    tRun(`Formato recomendado: ${recommendedFormat}`, {
-                      size: 18,
-                      italics: true,
-                      color: '78350F',
-                    }),
-                  ],
-                }),
-              ],
-            }),
-          ],
-        }),
-      ],
+    headerTable,
+    new Paragraph({
+      alignment: AlignmentType.CENTER,
+      spacing: { before: 1800, after: 280, line: SINGLE_LINE },
+      children: [tRun('PROYECTO FINAL', { size: 24, bold: true })],
     }),
     new Paragraph({
       alignment: AlignmentType.CENTER,
-      spacing: { before: 60, after: 140, line: SINGLE_LINE },
-      children: [
-        tRun(figPrefix, { size: 20, bold: true }),
-        tRun(figRest, { size: 20 }),
-      ],
+      spacing: { before: 80, after: 1800, line: 300 },
+      children: [tRun(MANUSCRIPT_TITLES.es.toUpperCase(), { size: 28, bold: true })],
     }),
+    authorsTable,
+    new Paragraph({
+      alignment: AlignmentType.CENTER,
+      spacing: { before: 1800, after: 0, line: SINGLE_LINE },
+      children: [tRun(meta.dateLabel, { size: 24, bold: true })],
+    }),
+    new Paragraph({ children: [new PageBreak()] }),
   ];
 }
 
@@ -440,17 +511,25 @@ export async function buildManuscriptDocxBlob(
   meta: AuthorMetadata,
   experimentalSlots?: ExperimentalSlotsState
 ): Promise<{ blob: Blob; filename: string }> {
-  // Cargar las 5 figuras reales extraídas del PDF original
-  const loadedFigures = await Promise.all(
-    MANUSCRIPT_FIGURES.map(async (f) => ({
-      meta: f,
-      bytes: await fetchImageBytes(f.src),
-    }))
-  );
+  const [ucvLogoBytes, fiLogoBytes, loadedFigures] = await Promise.all([
+    fetchImageBytes(COVER_LOGOS.ucv.src),
+    fetchImageBytes(COVER_LOGOS.fiUcv.src),
+    Promise.all(
+      MANUSCRIPT_FIGURES.map(async (f) => ({
+        meta: f,
+        bytes: await fetchImageBytes(f.src),
+      }))
+    ),
+  ]);
 
   const figBlock = (num: number): Paragraph[] => {
     const found = loadedFigures.find((f) => f.meta.number === num);
     if (!found) return [];
+    const override = found.meta.slotKey ? experimentalSlots?.[found.meta.slotKey] : null;
+    if (override) {
+      const { bytes, type } = dataUrlToBytes(override.dataUrl);
+      return buildFigureBlock(bytes, type, override.width, override.height, found.meta.caption);
+    }
     return buildFigureBlock(
       found.bytes,
       'png',
@@ -460,24 +539,16 @@ export async function buildManuscriptDocxBlob(
     );
   };
 
-  // Slots experimentales (Figuras 6 y 7): imagen real subida por el usuario o recuadro resaltado reservado
-  const buildExperimentalSlotElements = (slotIndex: 0 | 1): Array<Paragraph | Table> => {
-    const slot = RESERVED_EXPERIMENTAL_SLOTS[slotIndex];
-    const uploaded = experimentalSlots?.[slot.slotKey];
-    if (uploaded) {
-      const { bytes, type } = dataUrlToBytes(uploaded.dataUrl);
-      return buildFigureBlock(bytes, type, uploaded.width, uploaded.height, slot.caption);
-    }
-    return buildReservedSlotBox(
-      slot.title,
-      slot.guidance,
-      slot.recommendedFormat,
-      slot.caption
-    );
-  };
+  const emailsList = [
+    `${meta.email} (autor de correspondencia)`,
+    meta.hasMultipleAuthors && meta.coauthorEmail ? meta.coauthorEmail : '',
+    meta.hasMultipleAuthors && meta.thirdAuthorEmail ? meta.thirdAuthorEmail : '',
+  ]
+    .filter(Boolean)
+    .join('; ');
 
   const authorContactText = meta.hasMultipleAuthors
-    ? `Correos electrónicos: ${meta.email} (autor de correspondencia); ${meta.coauthorEmail} · ORCID: https://orcid.org/${meta.orcid}`
+    ? `Correos electrónicos: ${emailsList} · ORCID: https://orcid.org/${meta.orcid}`
     : `Correo electrónico: ${meta.email} · ORCID: https://orcid.org/${meta.orcid}`;
 
   const doc = new Document({
@@ -524,7 +595,10 @@ export async function buildManuscriptDocxBlob(
           }),
         },
         children: [
-          // === PORTADA ===
+          // === PORTADA INSTITUCIONAL UCV (Página 1) ===
+          ...buildInstitutionalCoverPage(meta, ucvLogoBytes, fiLogoBytes),
+
+          // === ENCABEZADO DEL ARTÍCULO BILINGÜE ===
           new Paragraph({
             alignment: AlignmentType.CENTER,
             spacing: { before: 40, after: 120, line: SINGLE_LINE },
@@ -587,7 +661,6 @@ export async function buildManuscriptDocxBlob(
           subHeading('2.2 Modelado matemático linealizado y fundamento de estabilidad'),
           ...MANUSCRIPT_PROSE.metodologia_2_2_intro.map((p) => bodyParagraph(p)),
 
-          // Teorema 1 (Reglamento p. 17: palabra "Teorema 1." en negrita, texto en cursiva)
           new Paragraph({
             alignment: AlignmentType.JUSTIFIED,
             spacing: { before: 100, after: 120, line: SINGLE_LINE },
@@ -810,7 +883,7 @@ export async function buildManuscriptDocxBlob(
               })
           ),
 
-          // Ec. (7) — "sen" y "cos" en redonda (no cursiva), conforme a normativa matemática SI/UCV
+          // Ec. (7)
           equationBlock(
             [
               tRun('Δ'),
@@ -861,11 +934,14 @@ export async function buildManuscriptDocxBlob(
           ...figBlock(5),
           ...buildUcvTable(TABLE_2_SIM_METRICS),
 
-          subHeading('3.3 Implementación del prototipo y protocolo de validación en banco de pruebas'),
-          ...MANUSCRIPT_PROSE.resultados_3_3.map((p) => bodyParagraph(p)),
+          subHeading(
+            '3.3 Diseño tridimensional, implementación del prototipo y protocolo de validación en banco'
+          ),
+          bodyParagraph(MANUSCRIPT_PROSE.resultados_3_3[0]),
+          ...figBlock(6),
+          bodyParagraph(MANUSCRIPT_PROSE.resultados_3_3[1]),
           ...buildUcvTable(TABLE_3_PROTOCOL),
-          ...buildExperimentalSlotElements(0),
-          ...buildExperimentalSlotElements(1),
+          ...figBlock(7),
 
           // === 4. DISCUSIÓN ===
           sectionHeading('4. Discusión'),
@@ -878,7 +954,7 @@ export async function buildManuscriptDocxBlob(
           sectionHeading('5. Conclusiones'),
           ...MANUSCRIPT_PROSE.conclusiones.map((p) => bodyParagraph(p)),
 
-          // === SECCIONES POST-CONCLUSIONES (Reglamento p. 11–13) ===
+          // === SECCIONES POST-CONCLUSIONES ===
           sectionHeading('Recomendaciones'),
           ...MANUSCRIPT_PROSE.recomendaciones.map(
             (r) =>
@@ -917,14 +993,6 @@ export async function buildManuscriptDocxBlob(
             alignment: AlignmentType.JUSTIFIED,
             spacing: { after: 80, line: SINGLE_LINE },
             children: [
-              tRun('Disponibilidad de datos: ', { size: 24, bold: true }),
-              tRun(MANUSCRIPT_PROSE.declaraciones.disponibilidadDatos, { size: 24 }),
-            ],
-          }),
-          new Paragraph({
-            alignment: AlignmentType.JUSTIFIED,
-            spacing: { after: 80, line: SINGLE_LINE },
-            children: [
               tRun('Conflictos de interés: ', { size: 24, bold: true }),
               tRun(MANUSCRIPT_PROSE.declaraciones.conflictosInteres, { size: 24 }),
             ],
@@ -933,16 +1001,32 @@ export async function buildManuscriptDocxBlob(
             alignment: AlignmentType.JUSTIFIED,
             spacing: { after: 80, line: SINGLE_LINE },
             children: [
-              tRun('Financiamiento: ', { size: 24, bold: true }),
+              tRun('Fuente de financiamiento: ', { size: 24, bold: true }),
               tRun(meta.fundingStatement, { size: 24 }),
+            ],
+          }),
+          new Paragraph({
+            alignment: AlignmentType.JUSTIFIED,
+            spacing: { after: 80, line: SINGLE_LINE },
+            children: [
+              tRun('Uso de herramientas de IA generativa: ', { size: 24, bold: true }),
+              tRun(MANUSCRIPT_PROSE.declaraciones.usoIA, { size: 24 }),
+            ],
+          }),
+          new Paragraph({
+            alignment: AlignmentType.JUSTIFIED,
+            spacing: { after: 80, line: SINGLE_LINE },
+            children: [
+              tRun('Aprobación ética: ', { size: 24, bold: true }),
+              tRun(MANUSCRIPT_PROSE.declaraciones.aprobacionEtica, { size: 24 }),
             ],
           }),
           new Paragraph({
             alignment: AlignmentType.JUSTIFIED,
             spacing: { after: 140, line: SINGLE_LINE },
             children: [
-              tRun('Uso de herramientas de inteligencia artificial: ', { size: 24, bold: true }),
-              tRun(MANUSCRIPT_PROSE.declaraciones.usoIA, { size: 24 }),
+              tRun('Disponibilidad de los datos: ', { size: 24, bold: true }),
+              tRun(MANUSCRIPT_PROSE.declaraciones.disponibilidadDatos, { size: 24 }),
             ],
           }),
 
@@ -957,6 +1041,25 @@ export async function buildManuscriptDocxBlob(
               col1: n.symbol,
               col2: n.meaning,
               col3: n.unit,
+              italicFirst: true,
+            }))
+          ),
+
+          subHeading('Símbolos Griegos'),
+          buildBorderlessListTable(
+            GREEK_SYMBOLS.map((g) => ({
+              col1: g.symbol,
+              col2: g.meaning,
+              col3: g.unit,
+              italicFirst: true,
+            }))
+          ),
+
+          subHeading('Subíndices'),
+          buildBorderlessListTable(
+            SUBSCRIPTS.map((s) => ({
+              col1: s.symbol,
+              col2: s.meaning,
               italicFirst: true,
             }))
           ),

@@ -1,10 +1,11 @@
 import React from 'react';
 import {
-  AlertCircle,
   Bookmark,
   CheckCircle2,
   Cpu,
+  FileCheck2,
   FileText,
+  FolderOpen,
   Image as ImageIcon,
 } from 'lucide-react';
 import {
@@ -12,10 +13,13 @@ import {
   ExperimentalSlotsState,
   PrivateReferenceNote,
 } from '../manuscript/data';
+import { OFFICIAL_RECAUDOS, ReportDocumentId } from '../manuscript/officialDocs';
 import { sanitizeUcvFilename } from '../manuscript/compliance';
 
 interface ManuscriptSidebarProps {
   mode: 'public' | 'author';
+  activeDoc: ReportDocumentId;
+  onSelectDoc: (doc: ReportDocumentId) => void;
   metadata: AuthorMetadata;
   onChangeMetadata: (next: AuthorMetadata) => void;
   experimentalSlots: ExperimentalSlotsState;
@@ -23,7 +27,8 @@ interface ManuscriptSidebarProps {
 }
 
 const PUBLIC_TOC_ITEMS = [
-  { id: 'portada', label: 'Portada y resumen' },
+  { id: 'portada-institucional', label: 'Portada institucional UCV' },
+  { id: 'portada', label: 'Título bilingüe y resumen' },
   { id: 'introduccion', label: '1. Introducción' },
   { id: 'met-2-1', label: '2.1 Planta y placa HCNT (Fig. 1)' },
   { id: 'met-2-2', label: '2.2 Modelado y Earnshaw' },
@@ -32,7 +37,7 @@ const PUBLIC_TOC_ITEMS = [
   { id: 'met-2-5', label: '2.5 Simulación RK4' },
   { id: 'res-3-1', label: '3.1 Polos y cuadratura (Fig. 4)' },
   { id: 'res-3-2', label: '3.2 Transitorio RK4 (Fig. 5)' },
-  { id: 'res-3-3', label: '3.3 Prototipo y protocolo' },
+  { id: 'res-3-3', label: '3.3 CAD 3D y prototipo (Fig. 6–7)' },
   { id: 'discusion', label: '4. Discusión' },
   { id: 'conclusiones', label: '5. Conclusiones' },
   { id: 'declaraciones', label: 'Recomendaciones y agradecimientos' },
@@ -42,7 +47,8 @@ const PUBLIC_TOC_ITEMS = [
 ];
 
 const AUTHOR_TOC_ITEMS = [
-  { id: 'portada', label: 'Portada y autores' },
+  { id: 'portada-institucional', label: 'Portada institucional UCV' },
+  { id: 'portada', label: 'Encabezado y autores' },
   { id: 'resumen', label: 'Resumen y Abstract' },
   { id: 'introduccion', label: '1. Introducción' },
   { id: 'met-2-1', label: '2.1 Planta y placa HCNT (Fig. 1)' },
@@ -52,7 +58,7 @@ const AUTHOR_TOC_ITEMS = [
   { id: 'met-2-5', label: '2.5 Simulación RK4' },
   { id: 'res-3-1', label: '3.1 Polos y cuadratura (Fig. 4)' },
   { id: 'res-3-2', label: '3.2 Transitorio RK4 (Fig. 5)' },
-  { id: 'res-3-3', label: '3.3 Banco experimental (Fig. 6–7)' },
+  { id: 'res-3-3', label: '3.3 CAD 3D y banco (Fig. 6–7)' },
   { id: 'discusion', label: '4. Discusión' },
   { id: 'conclusiones', label: '5. Conclusiones' },
   { id: 'declaraciones', label: 'Declaraciones y anexos' },
@@ -78,6 +84,8 @@ const AREAS: AuthorMetadata['area'][] = [
 
 export const ManuscriptSidebar: React.FC<ManuscriptSidebarProps> = ({
   mode,
+  activeDoc,
+  onSelectDoc,
   metadata,
   onChangeMetadata,
   experimentalSlots,
@@ -86,33 +94,88 @@ export const ManuscriptSidebar: React.FC<ManuscriptSidebarProps> = ({
   const isAuthor = mode === 'author';
   const tocItems = isAuthor ? AUTHOR_TOC_ITEMS : PUBLIC_TOC_ITEMS;
   const filename = isAuthor ? sanitizeUcvFilename(metadata) : '';
-  const uploadedCount =
+  const customOverrideCount =
     (experimentalSlots.fig6BenchPhoto ? 1 : 0) +
     (experimentalSlots.fig7SerialPlotter ? 1 : 0);
 
+  const activeRecaudo = OFFICIAL_RECAUDOS.find((r) => r.id === activeDoc);
+
   return (
     <aside className="space-y-5">
-      {/* Navegación rápida del documento */}
+      {/* Selector de documentos del expediente */}
       <div className="bg-white border border-[#E5DFD5] p-4">
         <div className="flex items-center gap-2 text-xs font-semibold text-[#1C1917] pb-2.5 border-b border-[#EFECE4]">
-          <FileText className="w-3.5 h-3.5 text-[#1E3A8A]" aria-hidden="true" />
-          Índice del Documento
+          <FolderOpen className="w-3.5 h-3.5 text-[#1E3A8A]" aria-hidden="true" />
+          Documentos del Informe
         </div>
-        <nav
-          aria-label="Índice del artículo"
-          className="mt-2.5 space-y-0.5 max-h-[300px] overflow-y-auto pr-1"
-        >
-          {tocItems.map((item) => (
-            <a
-              key={item.id}
-              href={`#${item.id}`}
-              className="block py-1 px-2 text-xs text-[#44403C] hover:text-[#1E3A8A] hover:bg-[#FAF9F6] rounded-xs transition-colors"
+        <nav aria-label="Documentos del informe" className="mt-2.5 space-y-1">
+          <button
+            type="button"
+            onClick={() => onSelectDoc('informe')}
+            aria-current={activeDoc === 'informe' ? 'page' : undefined}
+            className={`w-full flex items-center gap-2 py-1.5 px-2.5 text-left text-xs rounded-xs transition-colors cursor-pointer ${
+              activeDoc === 'informe'
+                ? 'bg-[#1E3A8A] text-white font-medium'
+                : 'text-[#44403C] hover:text-[#1C1917] hover:bg-[#FAF9F6]'
+            }`}
+          >
+            <FileText className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>Informe Principal (Portada + Artículo)</span>
+          </button>
+
+          {OFFICIAL_RECAUDOS.map((rec) => (
+            <button
+              key={rec.id}
+              type="button"
+              onClick={() => onSelectDoc(rec.id)}
+              aria-current={activeDoc === rec.id ? 'page' : undefined}
+              className={`w-full flex items-center gap-2 py-1.5 px-2.5 text-left text-xs rounded-xs transition-colors cursor-pointer ${
+                activeDoc === rec.id
+                  ? 'bg-[#1E3A8A] text-white font-medium'
+                  : 'text-[#44403C] hover:text-[#1C1917] hover:bg-[#FAF9F6]'
+              }`}
             >
-              {item.label}
-            </a>
+              <FileCheck2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>{rec.shortLabel}</span>
+            </button>
           ))}
         </nav>
       </div>
+
+      {/* Índice del Informe Principal o resumen del recaudo seleccionado */}
+      {activeDoc === 'informe' ? (
+        <div className="bg-white border border-[#E5DFD5] p-4">
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#1C1917] pb-2.5 border-b border-[#EFECE4]">
+            <FileText className="w-3.5 h-3.5 text-[#1E3A8A]" aria-hidden="true" />
+            Índice del Documento
+          </div>
+          <nav
+            aria-label="Índice del artículo"
+            className="mt-2.5 space-y-0.5 max-h-[280px] overflow-y-auto pr-1"
+          >
+            {tocItems.map((item) => (
+              <a
+                key={item.id}
+                href={`#${item.id}`}
+                className="block py-1 px-2 text-xs text-[#44403C] hover:text-[#1E3A8A] hover:bg-[#FAF9F6] rounded-xs transition-colors"
+              >
+                {item.label}
+              </a>
+            ))}
+          </nav>
+        </div>
+      ) : (
+        activeRecaudo && (
+          <div className="bg-white border border-[#E5DFD5] p-4 space-y-2.5">
+            <div className="flex items-center gap-2 text-xs font-semibold text-[#1C1917] pb-2 border-b border-[#EFECE4]">
+              <FileCheck2 className="w-3.5 h-3.5 text-[#1E3A8A]" aria-hidden="true" />
+              Detalle del Documento
+            </div>
+            <p className="text-xs text-[#44403C] leading-relaxed">{activeRecaudo.summary}</p>
+            <p className="text-[11px] text-[#78716C]">Fecha: {activeRecaudo.dateLine}</p>
+          </div>
+        )
+      )}
 
       {/* Vista pública: ficha técnica concisa (cero información sensible ni menciones a normativa/exportación) */}
       {!isAuthor && (
@@ -123,16 +186,20 @@ export const ManuscriptSidebar: React.FC<ManuscriptSidebarProps> = ({
           </div>
           <dl className="text-xs space-y-2 text-[#44403C]">
             <div className="flex justify-between gap-2">
+              <dt className="text-[#78716C]">Asignatura</dt>
+              <dd className="font-medium text-right text-[#1C1917]">Lab. Controles Automáticos</dd>
+            </div>
+            <div className="flex justify-between gap-2">
+              <dt className="text-[#78716C]">Profesor</dt>
+              <dd className="font-medium text-right text-[#1C1917]">{metadata.professor}</dd>
+            </div>
+            <div className="flex justify-between gap-2">
               <dt className="text-[#78716C]">Planta</dt>
               <dd className="font-medium text-right text-[#1C1917]">HCNT-SIM-E-B-V1.1</dd>
             </div>
             <div className="flex justify-between gap-2">
               <dt className="text-[#78716C]">Controlador</dt>
-              <dd className="font-medium text-right text-[#1C1917]">ATmega328P · 16 MHz</dd>
-            </div>
-            <div className="flex justify-between gap-2">
-              <dt className="text-[#78716C]">Potencia</dt>
-              <dd className="font-medium text-right text-[#1C1917]">L298N · Selector 4PDT</dd>
+              <dd className="font-medium text-right text-[#1C1917]">ATmega328P · L298N · 4PDT</dd>
             </div>
             <div className="flex justify-between gap-2">
               <dt className="text-[#78716C]">Frecuencias</dt>
@@ -153,43 +220,34 @@ export const ManuscriptSidebar: React.FC<ManuscriptSidebarProps> = ({
       {/* Utilidades y referencias privadas: visibles SOLO con sesión de autor verificada */}
       {isAuthor && (
         <>
-          {/* Estado de figuras reales y espacios reservados */}
+          {/* Estado de figuras reales y recaudos */}
           <div className="bg-white border border-[#E5DFD5] p-4 space-y-2.5">
             <div className="flex items-center gap-2 text-xs font-semibold text-[#1C1917] pb-2 border-b border-[#EFECE4]">
               <ImageIcon className="w-3.5 h-3.5 text-[#1E3A8A]" aria-hidden="true" />
-              Figuras del Documento
+              Recursos Integrados
             </div>
             <div className="text-xs space-y-1.5 text-[#44403C]">
               <div className="flex items-center justify-between">
-                <span>Figuras 1–5 (base)</span>
+                <span>Figuras reales (1–7)</span>
                 <span className="inline-flex items-center gap-1 text-[#14532D] font-medium tabular-nums">
                   <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                  5/5 PNG
+                  7/7 PNG
                 </span>
               </div>
               <div className="flex items-center justify-between">
-                <span>Figuras 6–7 (banco lab.)</span>
-                <span
-                  className={`inline-flex items-center gap-1 font-medium tabular-nums ${
-                    uploadedCount === 2 ? 'text-[#14532D]' : 'text-[#92400E]'
-                  }`}
-                >
-                  {uploadedCount === 2 ? (
-                    <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                  ) : (
-                    <AlertCircle className="w-3.5 h-3.5" aria-hidden="true" />
-                  )}
-                  {uploadedCount}/2 cargadas
+                <span>Recaudos firmados</span>
+                <span className="inline-flex items-center gap-1 text-[#14532D] font-medium tabular-nums">
+                  <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  3/3 PDF
                 </span>
               </div>
+              {customOverrideCount > 0 && (
+                <div className="flex items-center justify-between text-[11px] text-[#1E3A8A]">
+                  <span>Sustituciones locales Fig. 6–7</span>
+                  <span className="tabular-nums">{customOverrideCount}/2</span>
+                </div>
+              )}
             </div>
-            <p className="text-[11px] text-[#78716C] leading-relaxed">
-              Sube las fotografías reales en la{' '}
-              <a href="#res-3-3" className="text-[#1E3A8A] underline">
-                Sección 3.3
-              </a>{' '}
-              o genera el paquete completo (.zip) con los recuadros listos para completar en Word.
-            </p>
           </div>
 
           {/* Metadatos editables de portada y exportación */}
@@ -220,17 +278,31 @@ export const ManuscriptSidebar: React.FC<ManuscriptSidebarProps> = ({
               </label>
 
               {metadata.hasMultipleAuthors && (
-                <label className="block">
-                  <span className="text-[#57534E] font-medium">Correo 2.º autor</span>
-                  <input
-                    type="email"
-                    value={metadata.coauthorEmail}
-                    onChange={(e) =>
-                      onChangeMetadata({ ...metadata, coauthorEmail: e.target.value })
-                    }
-                    className="mt-1 w-full px-2.5 py-1.5 border border-[#D6CFC3] bg-[#FCFBF8] text-[#1C1917] rounded-xs text-xs"
-                  />
-                </label>
+                <>
+                  <label className="block">
+                    <span className="text-[#57534E] font-medium">Correo 2.º autor</span>
+                    <input
+                      type="email"
+                      value={metadata.coauthorEmail}
+                      onChange={(e) =>
+                        onChangeMetadata({ ...metadata, coauthorEmail: e.target.value })
+                      }
+                      className="mt-1 w-full px-2.5 py-1.5 border border-[#D6CFC3] bg-[#FCFBF8] text-[#1C1917] rounded-xs text-xs"
+                    />
+                  </label>
+
+                  <label className="block">
+                    <span className="text-[#57534E] font-medium">Correo 3.er autor</span>
+                    <input
+                      type="email"
+                      value={metadata.thirdAuthorEmail}
+                      onChange={(e) =>
+                        onChangeMetadata({ ...metadata, thirdAuthorEmail: e.target.value })
+                      }
+                      className="mt-1 w-full px-2.5 py-1.5 border border-[#D6CFC3] bg-[#FCFBF8] text-[#1C1917] rounded-xs text-xs"
+                    />
+                  </label>
+                </>
               )}
 
               <label className="block">
@@ -239,7 +311,7 @@ export const ManuscriptSidebar: React.FC<ManuscriptSidebarProps> = ({
                   type="text"
                   value={metadata.orcid}
                   onChange={(e) => onChangeMetadata({ ...metadata, orcid: e.target.value })}
-                  placeholder="0000-0002-1825-0097"
+                  placeholder="0009-0007-0434-1768"
                   className="mt-1 w-full px-2.5 py-1.5 border border-[#D6CFC3] bg-[#FCFBF8] text-[#1C1917] font-code rounded-xs text-xs"
                 />
               </label>

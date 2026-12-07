@@ -156,7 +156,10 @@ export function runFullComplianceAudit(meta: AuthorMetadata): ComplianceCheckRes
   const conclusionAudit = validateConclusionRules(MANUSCRIPT_PROSE.conclusiones);
 
   const emailsValid =
-    isValidEmail(meta.email) && (!meta.hasMultipleAuthors || isValidEmail(meta.coauthorEmail));
+    isValidEmail(meta.email) &&
+    (!meta.hasMultipleAuthors ||
+      (isValidEmail(meta.coauthorEmail) &&
+        (!meta.thirdAuthorEmail || isValidEmail(meta.thirdAuthorEmail))));
   const orcidValid = isValidOrcid(meta.orcid);
 
   const poles = computeExactSystemPoles();
@@ -187,6 +190,14 @@ export function runFullComplianceAudit(meta: AuthorMetadata): ComplianceCheckRes
     return prev.localeCompare(curr) <= 0;
   });
 
+  const authorEmailList = [
+    meta.email,
+    meta.hasMultipleAuthors ? meta.coauthorEmail : '',
+    meta.hasMultipleAuthors ? meta.thirdAuthorEmail : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
+
   return [
     {
       id: 'ucv-filename',
@@ -200,21 +211,21 @@ export function runFullComplianceAudit(meta: AuthorMetadata): ComplianceCheckRes
       id: 'ucv-titles',
       category: 'Portada',
       ruleRef: 'Reglamento p. 4–5',
-      title: 'Títulos bilingües (español 14 pt negrita e inglés 12 pt) sin punto final',
+      title: 'Portada institucional UCV y títulos bilingües (español 14 pt negrita e inglés 12 pt) sin punto final',
       status:
         !MANUSCRIPT_TITLES.es.endsWith('.') && !MANUSCRIPT_TITLES.en.endsWith('.') ? 'pass' : 'fail',
-      detail: 'Títulos bilingües alineados a la arquitectura real ATmega328P + L298N + 4PDT.',
+      detail: 'Portada institucional con logos UCV/FI-UCV y títulos bilingües alineados al prototipo real.',
     },
     {
       id: 'ucv-authors-contact',
       category: 'Portada',
       ruleRef: 'Reglamento p. 5–6',
-      title: 'Correos electrónicos de todos los autores y código ORCID válido (sin marcadores pendientes)',
+      title: 'Correos electrónicos de los tres autores y código ORCID válido (sin marcadores pendientes)',
       status: emailsValid && orcidValid ? 'pass' : 'warn',
       detail:
         emailsValid && orcidValid
-          ? `Correos configurados (${meta.email}${meta.hasMultipleAuthors ? `, ${meta.coauthorEmail}` : ''}) y ORCID ${meta.orcid}.`
-          : 'Completa el correo de ambos autores y un identificador ORCID válido (XXXX-XXXX-XXXX-XXXX) en la barra lateral antes de enviar.',
+          ? `Correos configurados (${authorEmailList}) y ORCID ${meta.orcid}.`
+          : 'Completa los correos de los autores y un identificador ORCID válido (XXXX-XXXX-XXXX-XXXX) en la barra lateral.',
     },
     {
       id: 'ucv-resumen-es',
@@ -248,10 +259,10 @@ export function runFullComplianceAudit(meta: AuthorMetadata): ComplianceCheckRes
       id: 'ucv-figures-real',
       category: 'Figuras',
       ruleRef: 'Reglamento p. 13–14',
-      title: 'Figuras reales en PNG de alta resolución y espacios reservados para banco experimental',
-      status: MANUSCRIPT_FIGURES.length === 5 ? 'pass' : 'fail',
+      title: 'Siete figuras reales en PNG de alta resolución (incluyendo CAD 3D Fig. 6 y prototipo físico Fig. 7)',
+      status: MANUSCRIPT_FIGURES.length === 7 ? 'pass' : 'fail',
       detail:
-        '5 figuras reales extraídas en PNG de alta resolución (Figuras 1–5) + 2 espacios resaltados/cargables (Figuras 6 y 7) en Sección 3.3.',
+        '7 figuras reales extraídas en PNG de alta resolución (Figuras 1–5 técnicas + Figura 6 CAD Fusion 360 + Figura 7 banco de pruebas físico).',
     },
     {
       id: 'ucv-tables-format',
@@ -296,9 +307,9 @@ export function runFullComplianceAudit(meta: AuthorMetadata): ComplianceCheckRes
       id: 'ucv-abbrev-nomen',
       category: 'Anexos técnicos',
       ruleRef: 'Reglamento p. 12–13',
-      title: 'Abreviaturas, Nomenclatura SI (variables en cursiva) y las 5 Declaraciones obligatorias',
-      status: ABBREVIATIONS.length >= 20 && NOMENCLATURE.length >= 30 ? 'pass' : 'fail',
-      detail: `${ABBREVIATIONS.length} abreviaturas, ${NOMENCLATURE.length} símbolos SI y 5 declaraciones obligatorias incluidas.`,
+      title: 'Abreviaturas, Nomenclatura SI (con Símbolos Griegos y Subíndices) y 6 Declaraciones obligatorias',
+      status: ABBREVIATIONS.length >= 25 && NOMENCLATURE.length >= 34 ? 'pass' : 'fail',
+      detail: `${ABBREVIATIONS.length} abreviaturas, ${NOMENCLATURE.length} símbolos SI (+ griegos y subíndices) y 6 declaraciones obligatorias (incl. aprobación ética).`,
     },
     {
       id: 'ucv-references-apa',
@@ -308,7 +319,7 @@ export function runFullComplianceAudit(meta: AuthorMetadata): ComplianceCheckRes
       status: citationAudit.valid && isAlphabeticalRefs ? 'pass' : 'fail',
       detail:
         citationAudit.valid && isAlphabeticalRefs
-          ? `${citationAudit.citedCount}/${REFERENCES.length} referencias citadas en texto, ordenadas alfabéticamente en APA 7.ª corregido.`
+          ? `${citationAudit.citedCount}/${REFERENCES.length} referencias citadas en texto, ordenadas alfabéticamente en APA 7.ª (sin ciudades de editorial).`
           : `Faltantes: ${citationAudit.missingFromBody.join(', ') || 'Error de orden alfabético'}`,
     },
   ];

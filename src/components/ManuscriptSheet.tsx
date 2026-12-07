@@ -1,16 +1,19 @@
 import React from 'react';
-import { ImagePlus, Trash2, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { ImagePlus, RotateCcw } from 'lucide-react';
 import {
   ABBREVIATIONS,
   AuthorMetadata,
+  COVER_LOGOS,
   ExperimentalSlotsState,
+  GREEK_SYMBOLS,
   MANUSCRIPT_ABSTRACT,
   MANUSCRIPT_FIGURES,
   MANUSCRIPT_PROSE,
   MANUSCRIPT_TITLES,
   NOMENCLATURE,
+  PROJECT_AUTHORS,
   REFERENCES,
-  RESERVED_EXPERIMENTAL_SLOTS,
+  SUBSCRIPTS,
   TABLE_1_SPECS,
   TABLE_2_SIM_METRICS,
   TABLE_3_PROTOCOL,
@@ -89,22 +92,70 @@ const UcvTable: React.FC<{ data: TableData }> = ({ data }) => (
   </div>
 );
 
-const RealFigureBlock: React.FC<{ figureNumber: number }> = ({ figureNumber }) => {
+interface RealFigureBlockProps {
+  figureNumber: number;
+  overrideImage?: UploadedBenchImage | null;
+  canReplace?: boolean;
+  onReplaceFile?: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onRestoreOriginal?: () => void;
+}
+
+const RealFigureBlock: React.FC<RealFigureBlockProps> = ({
+  figureNumber,
+  overrideImage,
+  canReplace = false,
+  onReplaceFile,
+  onRestoreOriginal,
+}) => {
   const fig = MANUSCRIPT_FIGURES.find((f) => f.number === figureNumber);
   if (!fig) return null;
   const dotIdx = fig.caption.indexOf('.');
   const prefix = dotIdx > 0 ? fig.caption.slice(0, dotIdx + 1) : '';
   const rest = dotIdx > 0 ? fig.caption.slice(dotIdx + 1) : fig.caption;
+  const imgSrc = overrideImage ? overrideImage.dataUrl : fig.src;
 
   return (
     <figure id={fig.id} className="my-6 scroll-mt-24">
-      <div className="border border-[#E5DFD5] bg-white p-2 flex justify-center">
-        <img
-          src={fig.src}
-          alt={fig.alt}
-          referrerPolicy="no-referrer"
-          className="max-w-full max-h-[430px] w-auto h-auto object-contain"
-        />
+      <div className="border border-[#E5DFD5] bg-white p-2">
+        {canReplace && onReplaceFile && (
+          <div className="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-[#EFECE4] font-sans text-xs">
+            <span className="text-[11px] text-[#57534E]">
+              {overrideImage
+                ? `Imagen personalizada (${overrideImage.filename})`
+                : fig.sourceNote}
+            </span>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <label className="inline-flex items-center gap-1 px-2 py-1 text-[11px] bg-[#FAF9F6] border border-[#DED8CE] hover:bg-[#EFECE4] rounded-xs cursor-pointer text-[#1C1917]">
+                <ImagePlus className="w-3 h-3" aria-hidden="true" />
+                Reemplazar
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg"
+                  onChange={onReplaceFile}
+                  className="hidden"
+                />
+              </label>
+              {overrideImage && onRestoreOriginal && (
+                <button
+                  type="button"
+                  onClick={onRestoreOriginal}
+                  className="inline-flex items-center gap-1 px-2 py-1 text-[11px] text-[#1E3A8A] bg-[#FAF9F6] border border-[#DED8CE] hover:bg-[#EFECE4] rounded-xs cursor-pointer"
+                >
+                  <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                  Restaurar oficial
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+        <div className="flex justify-center">
+          <img
+            src={imgSrc}
+            alt={fig.alt}
+            referrerPolicy="no-referrer"
+            className="max-w-full max-h-[430px] w-auto h-auto object-contain"
+          />
+        </div>
       </div>
       <figcaption className="mt-2 text-center text-[10pt] leading-snug text-[#111111]">
         <strong className="font-bold">{prefix}</strong>
@@ -149,13 +200,88 @@ export const ManuscriptSheet: React.FC<ManuscriptSheetProps> = ({
     e.target.value = '';
   };
 
+  const formattedEmails = [
+    metadata.email ? `${metadata.email} (autor de correspondencia)` : '',
+    metadata.hasMultipleAuthors && metadata.coauthorEmail ? metadata.coauthorEmail : '',
+    metadata.hasMultipleAuthors && metadata.thirdAuthorEmail ? metadata.thirdAuthorEmail : '',
+  ]
+    .filter(Boolean)
+    .join('; ');
+
   return (
     <article
       className="bg-white border border-[#DED8CE] shadow-xs max-w-[816px] mx-auto px-7 sm:px-14 py-10 sm:py-14 text-[#111111]"
       style={{ fontFamily: "'Times New Roman', 'Liberation Serif', Times, Georgia, serif" }}
       data-testid="manuscript-sheet"
     >
-      {/* PORTADA */}
+      {/* PORTADA INSTITUCIONAL UCV (Página 1 del informe adjunto) */}
+      <section
+        id="portada-institucional"
+        aria-label="Portada institucional UCV"
+        className="scroll-mt-24 pb-12 mb-10 border-b-2 border-dashed border-[#D6CFC3] flex flex-col justify-between min-h-[680px]"
+        data-testid="ucv-cover-page"
+      >
+        {/* Membrete superior con Escudo UCV y Logo Facultad de Ingeniería */}
+        <div className="grid grid-cols-[76px_1fr_76px] sm:grid-cols-[96px_1fr_96px] items-center gap-3 sm:gap-5">
+          <div className="flex justify-center">
+            <img
+              src={COVER_LOGOS.ucv.src}
+              alt={COVER_LOGOS.ucv.alt}
+              referrerPolicy="no-referrer"
+              className="w-[70px] sm:w-[88px] h-auto object-contain"
+            />
+          </div>
+          <div className="text-center font-bold text-[11pt] sm:text-[12pt] leading-[1.35] text-[#111111]">
+            <p>Universidad Central de Venezuela</p>
+            <p>Facultad de Ingeniería</p>
+            <p>Escuela de Ingeniería Mecánica</p>
+            <p>{metadata.department}</p>
+            <p>{metadata.course}</p>
+          </div>
+          <div className="flex justify-center">
+            <img
+              src={COVER_LOGOS.fiUcv.src}
+              alt={COVER_LOGOS.fiUcv.alt}
+              referrerPolicy="no-referrer"
+              className="w-[70px] sm:w-[88px] h-auto object-contain"
+            />
+          </div>
+        </div>
+
+        {/* Título central del Proyecto Final */}
+        <div className="my-14 text-center px-2">
+          <p className="text-[12pt] font-bold tracking-wider uppercase text-[#111111]">
+            PROYECTO FINAL
+          </p>
+          <p className="mt-5 text-[13.5pt] sm:text-[14.5pt] font-bold uppercase leading-[1.45] text-[#111111]">
+            {MANUSCRIPT_TITLES.es}
+          </p>
+        </div>
+
+        {/* Bloque de Profesor y Autores */}
+        <div className="flex justify-end px-2 sm:px-6 my-8">
+          <div className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-[11.5pt] sm:text-[12pt] leading-[1.45]">
+            <span className="font-bold">Profesor:</span>
+            <span>{metadata.professor}</span>
+
+            <span className="font-bold pt-1">Realizado por:</span>
+            <div className="pt-1 space-y-0.5">
+              {PROJECT_AUTHORS.map((author) => (
+                <p key={author.ci}>
+                  {author.name} — C.I. {author.ci}
+                </p>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Pie de portada */}
+        <div className="pt-10 text-center">
+          <p className="text-[12pt] font-bold text-[#111111]">{metadata.dateLabel}</p>
+        </div>
+      </section>
+
+      {/* ENCABEZADO DEL ARTÍCULO BILINGÜE */}
       <header id="portada" className="text-center pb-5 border-b border-[#E5DFD5] scroll-mt-24">
         <h1 className="text-[14pt] font-bold leading-snug text-[#111111]">
           {MANUSCRIPT_TITLES.es}
@@ -169,8 +295,8 @@ export const ManuscriptSheet: React.FC<ManuscriptSheetProps> = ({
           <p className="text-[10pt] leading-snug text-[#292524]">{metadata.affiliation}</p>
           {showEmails && (
             <p className="text-[10pt] leading-snug text-[#292524]">
-              {metadata.hasMultipleAuthors && metadata.coauthorEmail
-                ? `Correos electrónicos: ${metadata.email} (autor de correspondencia); ${metadata.coauthorEmail}`
+              {metadata.hasMultipleAuthors
+                ? `Correos electrónicos: ${formattedEmails}`
                 : `Correo electrónico: ${metadata.email}`}
             </p>
           )}
@@ -388,128 +514,33 @@ export const ManuscriptSheet: React.FC<ManuscriptSheetProps> = ({
 
         {/* 3.3 */}
         <h3 id="res-3-3" className="text-[12pt] font-bold mt-5 mb-2 scroll-mt-24">
-          3.3 Implementación del prototipo y protocolo de validación en banco de pruebas
+          3.3 Diseño tridimensional, implementación del prototipo y protocolo de validación en banco
         </h3>
         <div className="space-y-3 text-[12pt] leading-[1.35] text-justify">
-          {MANUSCRIPT_PROSE.resultados_3_3.map((p, i) => (
-            <p key={i}>{p}</p>
-          ))}
+          <p>{MANUSCRIPT_PROSE.resultados_3_3[0]}</p>
         </div>
+
+        <RealFigureBlock
+          figureNumber={6}
+          overrideImage={experimentalSlots.fig6BenchPhoto}
+          canReplace={isAuthor}
+          onReplaceFile={(e) => handleFileSelected('fig6BenchPhoto', e)}
+          onRestoreOriginal={() => onUploadSlotImage('fig6BenchPhoto', null)}
+        />
+
+        <div className="space-y-3 text-[12pt] leading-[1.35] text-justify">
+          <p>{MANUSCRIPT_PROSE.resultados_3_3[1]}</p>
+        </div>
+
         <UcvTable data={TABLE_3_PROTOCOL} />
 
-        {/* Figuras 6 y 7: en modo público solo muestra imágenes ya cargadas o nota discreta; en modo autor muestra los cargadores */}
-        {isAuthor ? (
-          <div className="space-y-6 my-6" data-testid="reserved-experimental-slots">
-            {RESERVED_EXPERIMENTAL_SLOTS.map((slot) => {
-              const uploaded = experimentalSlots[slot.slotKey];
-              const dotIdx = slot.caption.indexOf('.');
-              const prefix = dotIdx > 0 ? slot.caption.slice(0, dotIdx + 1) : '';
-              const rest = dotIdx > 0 ? slot.caption.slice(dotIdx + 1) : slot.caption;
-
-              return (
-                <figure key={slot.slotKey} id={`fig${slot.number}`} className="scroll-mt-24">
-                  {uploaded ? (
-                    <div className="border border-[#15803D]/50 bg-white p-2">
-                      <div className="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-[#EFECE4] font-sans text-xs">
-                        <span className="inline-flex items-center gap-1.5 text-[#14532D] font-medium">
-                          <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                          Imagen cargada ({uploaded.filename}) — se incluirá en el paquete final
-                        </span>
-                        <div className="flex items-center gap-2">
-                          <label className="inline-flex items-center gap-1 px-2 py-1 text-[11px] bg-[#FAF9F6] border border-[#DED8CE] hover:bg-[#EFECE4] rounded-xs cursor-pointer text-[#1C1917]">
-                            <ImagePlus className="w-3 h-3" aria-hidden="true" />
-                            Reemplazar
-                            <input
-                              type="file"
-                              accept="image/png,image/jpeg"
-                              onChange={(e) => handleFileSelected(slot.slotKey, e)}
-                              className="hidden"
-                            />
-                          </label>
-                          <button
-                            type="button"
-                            onClick={() => onUploadSlotImage(slot.slotKey, null)}
-                            className="inline-flex items-center gap-1 px-2 py-1 text-[11px] text-[#9A3412] bg-[#FEF2F2] border border-[#FECACA] hover:bg-[#FEE2E2] rounded-xs cursor-pointer"
-                          >
-                            <Trash2 className="w-3 h-3" aria-hidden="true" />
-                            Quitar
-                          </button>
-                        </div>
-                      </div>
-                      <img
-                        src={uploaded.dataUrl}
-                        alt={slot.caption}
-                        className="max-w-full max-h-[420px] mx-auto object-contain"
-                      />
-                    </div>
-                  ) : (
-                    <div className="border border-dashed border-[#B45309] bg-[#FFFBEB] px-6 py-7 text-center font-sans">
-                      <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#92400E]">
-                        <AlertTriangle className="w-4 h-4" aria-hidden="true" />
-                        {slot.title}
-                      </div>
-                      <p className="mt-2 text-xs text-[#44403C] max-w-xl mx-auto leading-relaxed">
-                        {slot.guidance}
-                      </p>
-                      <p className="mt-1.5 text-[11px] text-[#78350F] italic">
-                        Formato sugerido: {slot.recommendedFormat}
-                      </p>
-                      <div className="mt-4">
-                        <label className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-[#1E3A8A] hover:bg-[#172E6E] text-white rounded-md cursor-pointer transition-colors">
-                          <ImagePlus className="w-3.5 h-3.5" aria-hidden="true" />
-                          Cargar imagen real para Figura {slot.number} (PNG / JPG)
-                          <input
-                            type="file"
-                            accept="image/png,image/jpeg"
-                            onChange={(e) => handleFileSelected(slot.slotKey, e)}
-                            className="hidden"
-                          />
-                        </label>
-                      </div>
-                    </div>
-                  )}
-
-                  <figcaption className="mt-2 text-center text-[10pt] leading-snug text-[#111111]">
-                    <strong className="font-bold">{prefix}</strong>
-                    {rest}
-                  </figcaption>
-                </figure>
-              );
-            })}
-          </div>
-        ) : (
-          <div className="space-y-5 my-5">
-            {RESERVED_EXPERIMENTAL_SLOTS.map((slot) => {
-              const uploaded = experimentalSlots[slot.slotKey];
-              if (!uploaded) return null;
-              const dotIdx = slot.caption.indexOf('.');
-              const prefix = dotIdx > 0 ? slot.caption.slice(0, dotIdx + 1) : '';
-              const rest = dotIdx > 0 ? slot.caption.slice(dotIdx + 1) : slot.caption;
-              return (
-                <figure key={slot.slotKey} id={`fig${slot.number}`} className="scroll-mt-24">
-                  <div className="border border-[#E5DFD5] bg-white p-2 flex justify-center">
-                    <img
-                      src={uploaded.dataUrl}
-                      alt={slot.caption}
-                      className="max-w-full max-h-[420px] mx-auto object-contain"
-                    />
-                  </div>
-                  <figcaption className="mt-2 text-center text-[10pt] leading-snug text-[#111111]">
-                    <strong className="font-bold">{prefix}</strong>
-                    {rest}
-                  </figcaption>
-                </figure>
-              );
-            })}
-            {!experimentalSlots.fig6BenchPhoto && !experimentalSlots.fig7SerialPlotter && (
-              <p className="text-[10.5pt] italic text-[#44403C] bg-[#FAF9F6] border border-[#E5DFD5] px-4 py-3 text-justify">
-                Nota experimental: Las Figuras 6 y 7 (fotografía del banco físico ensamblado y
-                captura del registro serial comparativo) se incorporarán tras la sesión de medición
-                en laboratorio conforme a la Etapa 6 de la Tabla 3.
-              </p>
-            )}
-          </div>
-        )}
+        <RealFigureBlock
+          figureNumber={7}
+          overrideImage={experimentalSlots.fig7SerialPlotter}
+          canReplace={isAuthor}
+          onReplaceFile={(e) => handleFileSelected('fig7SerialPlotter', e)}
+          onRestoreOriginal={() => onUploadSlotImage('fig7SerialPlotter', null)}
+        />
       </section>
 
       {/* 4. DISCUSIÓN */}
@@ -580,25 +611,30 @@ export const ManuscriptSheet: React.FC<ManuscriptSheetProps> = ({
               {MANUSCRIPT_PROSE.declaraciones.contribucionAutores}
             </p>
             <p>
-              <strong className="font-bold">Disponibilidad de datos:</strong>{' '}
-              {MANUSCRIPT_PROSE.declaraciones.disponibilidadDatos}
-            </p>
-            <p>
               <strong className="font-bold">Conflictos de interés:</strong>{' '}
               {MANUSCRIPT_PROSE.declaraciones.conflictosInteres}
             </p>
             <p>
-              <strong className="font-bold">Financiamiento:</strong> {metadata.fundingStatement}
+              <strong className="font-bold">Fuente de financiamiento:</strong>{' '}
+              {metadata.fundingStatement}
             </p>
             <p>
-              <strong className="font-bold">Uso de herramientas de inteligencia artificial:</strong>{' '}
+              <strong className="font-bold">Uso de herramientas de IA generativa:</strong>{' '}
               {privateUseIaDeclaration ?? MANUSCRIPT_PROSE.declaraciones.usoIA}
+            </p>
+            <p>
+              <strong className="font-bold">Aprobación ética:</strong>{' '}
+              {MANUSCRIPT_PROSE.declaraciones.aprobacionEtica}
+            </p>
+            <p>
+              <strong className="font-bold">Disponibilidad de los datos:</strong>{' '}
+              {MANUSCRIPT_PROSE.declaraciones.disponibilidadDatos}
             </p>
           </div>
         )}
       </section>
 
-      {/* ABREVIATURAS Y NOMENCLATURA */}
+      {/* ABREVIATURAS Y NOMENCLATURA (sin bordes, conforme a UCV 2026-1) */}
       <section id="abreviaturas" className="mt-7 scroll-mt-24">
         <h2 className="text-[12pt] font-bold mb-2">Abreviaturas</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 text-[10pt] leading-snug">
@@ -620,6 +656,31 @@ export const ManuscriptSheet: React.FC<ManuscriptSheetProps> = ({
                 <td className="py-0.5 pr-3 italic w-28 align-top">{n.symbol}</td>
                 <td className="py-0.5 pr-3 align-top">{n.meaning}</td>
                 <td className="py-0.5 text-right whitespace-nowrap align-top">{n.unit}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        <h3 className="text-[11pt] font-bold mt-5 mb-1.5">Símbolos Griegos</h3>
+        <table className="w-full border-collapse text-[10pt] leading-snug">
+          <tbody>
+            {GREEK_SYMBOLS.map((g) => (
+              <tr key={g.symbol}>
+                <td className="py-0.5 pr-3 italic w-28 align-top">{g.symbol}</td>
+                <td className="py-0.5 pr-3 align-top">{g.meaning}</td>
+                <td className="py-0.5 text-right whitespace-nowrap align-top">{g.unit}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        <h3 className="text-[11pt] font-bold mt-5 mb-1.5">Subíndices</h3>
+        <table className="w-full border-collapse text-[10pt] leading-snug">
+          <tbody>
+            {SUBSCRIPTS.map((s) => (
+              <tr key={s.symbol}>
+                <td className="py-0.5 pr-3 italic w-28 align-top">{s.symbol}</td>
+                <td className="py-0.5 pr-3 align-top">{s.meaning}</td>
               </tr>
             ))}
           </tbody>

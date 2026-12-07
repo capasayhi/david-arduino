@@ -23,9 +23,11 @@ import {
 import { runFullComplianceAudit } from './manuscript/compliance';
 import { ManuscriptSheet } from './components/ManuscriptSheet';
 import { ManuscriptSidebar } from './components/ManuscriptSidebar';
+import { OfficialDocumentsView } from './components/OfficialDocumentsView';
 import { SimulationLab } from './components/SimulationLab';
 import { CodeAppendicesView } from './components/CodeAppendicesView';
 import { AuthorAuthModal, AuthSessionSuccess } from './components/AuthorAuthModal';
+import { OFFICIAL_RECAUDOS, ReportDocumentId } from './manuscript/officialDocs';
 import type { ProjectBundleResult } from './manuscript/bundleExporter';
 
 const ComplianceAuditView = React.lazy(() =>
@@ -46,6 +48,7 @@ interface PrivateContextResponse {
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('manuscript');
+  const [activeReportDoc, setActiveReportDoc] = useState<ReportDocumentId>('informe');
   const [metadata, setMetadata] = useState<AuthorMetadata>(PUBLIC_METADATA);
   const [experimentalSlots, setExperimentalSlots] = useState<ExperimentalSlotsState>({
     fig6BenchPhoto: null,
@@ -84,6 +87,11 @@ export default function App() {
   ) => {
     if (!isAuthorView) return;
     setExperimentalSlots((prev) => ({ ...prev, [slotKey]: image }));
+  };
+
+  const handleSelectReportDoc = (docId: ReportDocumentId) => {
+    setActiveReportDoc(docId);
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   };
 
   const handleAuthenticated = async (session: AuthSessionSuccess) => {
@@ -152,7 +160,7 @@ export default function App() {
     setLastDocxOnly(null);
     try {
       const { exportCompleteProjectBundle } = await import('./manuscript/bundleExporter');
-      const result = await exportCompleteProjectBundle(metadata, experimentalSlots);
+      const result = await exportCompleteProjectBundle(metadata, experimentalSlots, authToken);
       setLastBundleResult(result);
     } catch (err) {
       setExportError(
@@ -266,7 +274,7 @@ export default function App() {
                 onClick={handleExportCompleteBundle}
                 disabled={exportingBundle}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-[#1E3A8A] hover:bg-[#172E6E] disabled:opacity-60 text-white rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                title="Descargar paquete ZIP con el manuscrito .docx, firmware ATmega328P (.ino), script RK4 (.py) y figuras"
+                title="Descargar paquete ZIP con el manuscrito .docx, 3 recaudos PDF, firmware ATmega328P (.ino), script RK4 (.py) y 7 figuras PNG"
               >
                 {exportingBundle ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
@@ -327,7 +335,7 @@ export default function App() {
               <span>Sesión: {authUsername}</span>
               <span aria-hidden="true">·</span>
               <span className="text-[#57534E]">
-                El paquete .zip incluye .docx + firmware .ino + script RK4 .py + figuras PNG
+                El paquete .zip incluye .docx + 3 recaudos PDF + firmware .ino + script RK4 .py + 7 figuras PNG
               </span>
             </div>
 
@@ -383,8 +391,9 @@ export default function App() {
                   </p>
                   <p className="mt-0.5 text-[11px] text-[#166534]">
                     Incluye: <code className="font-code">{lastBundleResult.docxFilename}</code>,{' '}
+                    <code className="font-code">recaudos/</code> (3 PDF firmados),{' '}
                     <code className="font-code">firmware_levitador_atmega328p.ino</code>,{' '}
-                    <code className="font-code">verificacion_rk4_levitador.py</code>, figuras PNG y{' '}
+                    <code className="font-code">verificacion_rk4_levitador.py</code>, 7 figuras PNG y{' '}
                     <code className="font-code">LEEME_PAQUETE.txt</code>.
                   </p>
                 </div>
@@ -437,20 +446,67 @@ export default function App() {
             <div className="lg:col-span-3 lg:sticky lg:top-20">
               <ManuscriptSidebar
                 mode={viewMode}
+                activeDoc={activeReportDoc}
+                onSelectDoc={handleSelectReportDoc}
                 metadata={metadata}
                 onChangeMetadata={setMetadata}
                 experimentalSlots={experimentalSlots}
                 privateReferences={isAuthorView ? privateReferences : []}
               />
             </div>
-            <div className="lg:col-span-9">
-              <ManuscriptSheet
-                mode={viewMode}
-                metadata={metadata}
-                experimentalSlots={experimentalSlots}
-                onUploadSlotImage={handleUploadSlotImage}
-                privateUseIaDeclaration={privateUseIaDeclaration}
-              />
+            <div className="lg:col-span-9 space-y-4">
+              {/* Barra rápida de documentos del expediente */}
+              <div
+                role="tablist"
+                aria-label="Selección de documento del informe"
+                className="max-w-[816px] mx-auto bg-white border border-[#DED8CE] p-1.5 flex items-center gap-1 overflow-x-auto"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeReportDoc === 'informe'}
+                  onClick={() => handleSelectReportDoc('informe')}
+                  className={`px-3 py-1.5 text-xs font-medium rounded-xs whitespace-nowrap transition-colors cursor-pointer ${
+                    activeReportDoc === 'informe'
+                      ? 'bg-[#1E3A8A] text-white'
+                      : 'text-[#44403C] hover:bg-[#FAF9F6] hover:text-[#1C1917]'
+                  }`}
+                >
+                  Informe Principal
+                </button>
+                {OFFICIAL_RECAUDOS.map((rec) => (
+                  <button
+                    key={rec.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={activeReportDoc === rec.id}
+                    onClick={() => handleSelectReportDoc(rec.id)}
+                    className={`px-3 py-1.5 text-xs font-medium rounded-xs whitespace-nowrap transition-colors cursor-pointer ${
+                      activeReportDoc === rec.id
+                        ? 'bg-[#1E3A8A] text-white'
+                        : 'text-[#44403C] hover:bg-[#FAF9F6] hover:text-[#1C1917]'
+                    }`}
+                  >
+                    {rec.shortLabel}
+                  </button>
+                ))}
+              </div>
+
+              {activeReportDoc === 'informe' ? (
+                <ManuscriptSheet
+                  mode={viewMode}
+                  metadata={metadata}
+                  experimentalSlots={experimentalSlots}
+                  onUploadSlotImage={handleUploadSlotImage}
+                  privateUseIaDeclaration={privateUseIaDeclaration}
+                />
+              ) : (
+                <OfficialDocumentsView
+                  docId={activeReportDoc}
+                  mode={viewMode}
+                  authToken={authToken}
+                />
+              )}
             </div>
           </div>
         )}

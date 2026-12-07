@@ -22,7 +22,7 @@ export const ATMEGA328P_FIRMWARE_CODE = `/* ====================================
  * Controlador PID Discreto con Ganancia Programada (Gain Scheduling)
  * Planta: Levitador Magnético 2D (Placa HCNT-SIM-E-B-V1.1 + L298N + 4PDT)
  * MCU: ATmega328P (Arduino Uno/Nano, 16 MHz) - PWM Ultrasónico 31,37 kHz
- * Autores: E. Moncada & A. Malaver — Escuela de Ingeniería Mecánica, UCV
+ * Autores: E. Moncada, A. Malaver & D. Almeida — Escuela de Ingeniería Mecánica, UCV
  * NOTA ELÉCTRICA: Conectar +5V del L298N SOLO al pin 5V (NUNCA a VIN)
  *                 y desconectar dicho puente cuando el USB esté conectado.
  * ===================================================================== */

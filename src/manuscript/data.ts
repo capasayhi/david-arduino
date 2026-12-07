@@ -1,11 +1,26 @@
+export interface AuthorMember {
+  role: string;
+  shortRole: string;
+  name: string;
+  ci: string;
+  email: string;
+  orcid?: string;
+  signatureSrc: string;
+}
+
 export interface AuthorMetadata {
   authors: string;
   firstAuthorLastName: string;
   firstAuthorInitial: string;
   hasMultipleAuthors: boolean;
   affiliation: string;
+  department: string;
+  course: string;
+  professor: string;
+  dateLabel: string;
   email: string;
   coauthorEmail: string;
+  thirdAuthorEmail: string;
   orcid: string;
   area:
     | 'Mecánica'
@@ -45,6 +60,7 @@ export interface ManuscriptFigureMeta {
   widthPx: number;
   heightPx: number;
   sourceNote: string;
+  slotKey?: keyof ExperimentalSlotsState;
 }
 
 export interface ReservedExperimentalSlot {
@@ -79,34 +95,87 @@ export interface PrivateReferenceNote {
   detail: string;
 }
 
+export const COVER_LOGOS = {
+  ucv: {
+    src: '/assets/manuscript/logo_ucv.png',
+    alt: 'Escudo de la Universidad Central de Venezuela',
+    widthPx: 275,
+    heightPx: 274,
+  },
+  fiUcv: {
+    src: '/assets/manuscript/logo_fi_ucv.png',
+    alt: 'Logotipo de la Facultad de Ingeniería UCV',
+    widthPx: 261,
+    heightPx: 248,
+  },
+};
+
+export const PROJECT_AUTHORS: AuthorMember[] = [
+  {
+    role: '1 (Correspondencia)',
+    shortRole: 'Autor de correspondencia',
+    name: 'Eduardo Moncada',
+    ci: '18.751.366',
+    email: 'emarcel90@gmail.com',
+    orcid: '0009-0007-0434-1768',
+    signatureSrc: '/assets/manuscript/firma_moncada.png',
+  },
+  {
+    role: '2 (Coautor)',
+    shortRole: 'Coautor',
+    name: 'Alessandro Malaver',
+    ci: '20.673.678',
+    email: 'alessandro.malaver@gmail.com',
+    signatureSrc: '/assets/manuscript/firma_malaver.png',
+  },
+  {
+    role: '3 (Coautor)',
+    shortRole: 'Coautor',
+    name: 'J. David Almeida',
+    ci: '23.639.424',
+    email: 'almeida.9412@gmail.com',
+    signatureSrc: '/assets/manuscript/firma_almeida.png',
+  },
+];
+
 export const PUBLIC_METADATA: AuthorMetadata = {
-  authors: 'Eduardo Moncada, Alessandro Malaver',
+  authors: 'Eduardo Moncada, Alessandro Malaver, J. David Almeida',
   firstAuthorLastName: 'Moncada',
   firstAuthorInitial: 'E',
   hasMultipleAuthors: true,
   affiliation:
-    'Escuela de Ingeniería Mecánica, Facultad de Ingeniería, Universidad Central de Venezuela, Ciudad Universitaria, Caracas, Venezuela.',
+    'Departamento de Automática, Escuela de Ingeniería Mecánica, Facultad de Ingeniería, Universidad Central de Venezuela, Ciudad Universitaria, Caracas, Venezuela.',
+  department: 'Departamento de Automática',
+  course: 'Laboratorio de Controles Automáticos',
+  professor: 'Gabriel Nohra',
+  dateLabel: 'Caracas, diciembre de 2026',
   email: '',
   coauthorEmail: '',
+  thirdAuthorEmail: '',
   orcid: '',
   area: 'Mecánica',
   year: '2026',
-  fundingStatement: 'Esta investigación no recibió financiamiento externo.',
+  fundingStatement: 'Esta investigación no recibió ningún tipo de fuente de financiamiento.',
 };
 
 export const DEFAULT_METADATA: AuthorMetadata = {
-  authors: 'Eduardo Moncada*, Alessandro Malaver',
+  authors: 'Eduardo Moncada*, Alessandro Malaver, J. David Almeida',
   firstAuthorLastName: 'Moncada',
   firstAuthorInitial: 'E',
   hasMultipleAuthors: true,
   affiliation:
-    'Escuela de Ingeniería Mecánica, Facultad de Ingeniería, Universidad Central de Venezuela, Ciudad Universitaria, Caracas, Venezuela.',
-  email: 'eduardo.moncada@ucv.ve',
-  coauthorEmail: 'alessandro.malaver@ucv.ve',
-  orcid: '0000-0002-1825-0097',
+    'Departamento de Automática, Escuela de Ingeniería Mecánica, Facultad de Ingeniería, Universidad Central de Venezuela, Ciudad Universitaria, Caracas, Venezuela.',
+  department: 'Departamento de Automática',
+  course: 'Laboratorio de Controles Automáticos',
+  professor: 'Gabriel Nohra',
+  dateLabel: 'Caracas, diciembre de 2026',
+  email: 'emarcel90@gmail.com',
+  coauthorEmail: 'alessandro.malaver@gmail.com',
+  thirdAuthorEmail: 'almeida.9412@gmail.com',
+  orcid: '0009-0007-0434-1768',
   area: 'Mecánica',
   year: '2026',
-  fundingStatement: 'Esta investigación no recibió financiamiento externo.',
+  fundingStatement: 'Esta investigación no recibió ningún tipo de fuente de financiamiento.',
 };
 
 export const MANUSCRIPT_TITLES = {
@@ -143,7 +212,7 @@ export const MANUSCRIPT_FIGURES: ManuscriptFigureMeta[] = [
     src: '/assets/manuscript/figura1_hcnt_placa.png',
     caption:
       'Figura 1. Fotografía de la placa electrónica HCNT-SIM-E-B-V1.1 con identificación de subsistemas de sensado, control analógico y etapa de potencia.',
-    alt: 'Fotografía real anotada de la tarjeta electrónica HCNT-SIM-E-B-V1.1 con 8 subsistemas numerados',
+    alt: 'Fotografía real anotada de la tarjeta electrónica HCNT-SIM-E-B-V1.1 con subsistemas numerados',
     widthPx: 1794,
     heightPx: 1358,
     sourceNote: 'Fotografía real del prototipo (reproducida del documento original).',
@@ -192,28 +261,52 @@ export const MANUSCRIPT_FIGURES: ManuscriptFigureMeta[] = [
     heightPx: 1303,
     sourceNote: 'Gráfica de simulación RK4 del documento original.',
   },
+  {
+    number: 6,
+    id: 'fig6',
+    src: '/assets/manuscript/figura6_cad_3d.png',
+    caption:
+      'Figura 6. Modelo CAD tridimensional de la plataforma dual conmutable en Autodesk Fusion 360, detallando la base magnética HCNT, el selector 4PDT, el driver L298N, la etapa microcontroladora y la baquelita de filtros RC.',
+    alt: 'Modelo CAD 3D en Autodesk Fusion 360 de la plataforma dual conmutable con base HCNT, selector 4PDT, driver L298N, ESP32 DevKit V1 y baquelita de filtros RC',
+    widthPx: 1244,
+    heightPx: 883,
+    sourceNote: 'Modelo CAD tridimensional integrado desde el informe final 2026.',
+    slotKey: 'fig6BenchPhoto',
+  },
+  {
+    number: 7,
+    id: 'fig7',
+    src: '/assets/manuscript/figura7_prototipo_banco.png',
+    caption:
+      'Figura 7. Prototipo físico integrado en banco de pruebas: (a) ensamblaje de la esfera lunar, placa base HCNT, driver L298N y etapa digital en protoboard; (b) ensayo de posicionamiento y calibración sobre las bobinas.',
+    alt: 'Fotografías del prototipo físico en banco de pruebas mostrando la esfera lunar, base HCNT, driver L298N, ESP32 DevKit V1 y ensayo de posicionamiento',
+    widthPx: 1380,
+    heightPx: 836,
+    sourceNote: 'Evidencia fotográfica real en banco de pruebas integrada desde el informe final 2026.',
+    slotKey: 'fig7SerialPlotter',
+  },
 ];
 
 export const RESERVED_EXPERIMENTAL_SLOTS: ReservedExperimentalSlot[] = [
   {
     number: 6,
     slotKey: 'fig6BenchPhoto',
-    title: 'Espacio reservado — Evidencia fotográfica del banco experimental ensamblado',
+    title: 'Figura 6 — Modelo CAD tridimensional de la plataforma',
     caption:
-      'Figura 6. Prototipo experimental ensamblado en banco de pruebas con la esfera levitante, la placa base HCNT-SIM-E-B-V1.1, el microcontrolador ATmega328P, el driver L298N y el interruptor selector 4PDT.',
+      'Figura 6. Modelo CAD tridimensional de la plataforma dual conmutable en Autodesk Fusion 360, detallando la base magnética HCNT, el selector 4PDT, el driver L298N, la etapa microcontroladora y la baquelita de filtros RC.',
     guidance:
-      'Insertar aquí fotografía en alta resolución (PNG o JPG, mínimo 300 ppp) del montaje físico operativo con la esfera en levitación estable y los módulos electrónicos rotulados.',
-    recommendedFormat: 'PNG / JPG horizontal (relación 4:3 o 16:9, ≥ 1.600 px de ancho)',
+      'Se incluye el modelo CAD oficial en alta resolución. En Modo Autor puedes sustituirlo opcionalmente por una versión actualizada (PNG o JPG).',
+    recommendedFormat: 'PNG / JPG horizontal (relación 4:3 o 16:9, ≥ 1.200 px de ancho)',
   },
   {
     number: 7,
     slotKey: 'fig7SerialPlotter',
-    title: 'Espacio reservado — Captura experimental comparativa del Serial Plotter (Modo 1 vs. Modo 2)',
+    title: 'Figura 7 — Prototipo físico integrado en banco de pruebas',
     caption:
-      'Figura 7. Registro experimental adquirido a través del puerto serial (115.200 bps, 33 Hz) mostrando la convergencia del error radial (ErrX, ErrY) y el esfuerzo de control (PWMx) tras una perturbación lateral en banco de pruebas.',
+      'Figura 7. Prototipo físico integrado en banco de pruebas: (a) ensamblaje de la esfera lunar, placa base HCNT, driver L298N y etapa digital en protoboard; (b) ensayo de posicionamiento y calibración sobre las bobinas.',
     guidance:
-      'Insertar aquí la captura de pantalla del Arduino Serial Plotter o gráfica regenerada desde el archivo CSV experimental registrado en la Etapa 6 de la Tabla 3.',
-    recommendedFormat: 'PNG limpio con ejes legibles en fondo blanco (≥ 1.600 px de ancho)',
+      'Se incluye la fotografía oficial del prototipo físico en banco de pruebas. En Modo Autor puedes sustituirla opcionalmente por una captura actualizada.',
+    recommendedFormat: 'PNG / JPG horizontal con anotaciones legibles (≥ 1.200 px de ancho)',
   },
 ];
 
@@ -269,7 +362,7 @@ export const TABLE_3_PROTOCOL: TableData = {
     ['3. Polaridad de bobinas', 'Comprobar sentido de fuerza por eje en L298N', 'Desplazamiento +x genera fuerza restauradora en −x'],
     ['4. Sintonización inicial', 'Validar estabilidad radial con K_i = 0 y K_p, K_d base', 'Captura repetible sin oscilación sostenida ni zumbido'],
     ['5. Ganancia programada', 'Activar transición captura/estacionaria e integral', 'Convergencia a error nulo sin saturación térmica'],
-    ['6. Telemetría y rotación', 'Registrar datos vía Serial Plotter y activar comando g15', 'Rotación axial suave y captura de evidencias (Figuras 6 y 7)'],
+    ['6. Telemetría y rotación', 'Registrar datos vía Serial Plotter y activar comando g15', 'Rotación axial suave y trazabilidad de la respuesta'],
   ],
 };
 
@@ -317,7 +410,7 @@ export const MANUSCRIPT_PROSE = {
     'La levitación magnética activa constituye un problema clásico de la ingeniería de control debido a su naturaleza intrínsecamente inestable en lazo abierto y al acoplamiento fuertemente no lineal entre la densidad de flujo magnético, el entrehierro y la corriente de excitación en las bobinas (Schweitzer y Maslen, 2009). A diferencia de los sistemas mecánicos convencionales con puntos de equilibrio estático pasivos, la suspensión de un cuerpo ferromagnético o de un imán permanente en el espacio libre requiere la realimentación continua de su posición espacial y la modulación rápida de fuerzas electromagnéticas correctivas (Kuo y Golnaraghi, 2003).',
     'El fundamento físico de esta inestabilidad se remonta al teorema de Earnshaw (1842), el cual demuestra que es imposible mantener en equilibrio estable una carga o un dipolo magnético mediante la acción exclusiva de campos estáticos en el espacio tridimensional. En consecuencia, los dispositivos comerciales de levitación de mesa emplean un imán anular permanente para compensar pasivamente el peso gravitacional en el eje vertical, complementado por un conjunto de electroimanes horizontales gobernados por circuitos analógicos con sensores de efecto Hall que estabilizan el plano radial (Ogata, 2010).',
     'Aunque los reguladores analógicos de ganancia fija presentes en plataformas comerciales logran una suspensión funcional bajo condiciones nominales, exhiben limitaciones relevantes en aplicaciones académicas y de investigación: carecen de registro telemétrico, presentan una cuenca de atracción estrecha frente a desplazamientos iniciales elevados y no permiten modificar parámetros de sintonización sin alterar físicamente componentes discretos. Por el contrario, los controladores digitales basados en algoritmos proporcional-integral-derivativo (PID) con programación de ganancias (gain scheduling, GS) permiten adaptar dinámicamente la rigidez y el amortiguamiento del lazo cerrado en función de la magnitud del error, mejorando simultáneamente la captura inicial y la suavidad en estado estacionario (Åström y Hägglund, 2006; Franklin et al., 2019).',
-    'En este contexto, el presente trabajo tiene como objetivo diseñar, modelar e implementar un sistema de control digital discreto con ganancia programada sobre una plataforma de levitación magnética bidimensional comercial (placa HCNT-SIM-E-B-V1.1), conservando intacto el regulador analógico original mediante una arquitectura dual conmutable. Las contribuciones específicas del estudio incluyen: (a) la formulación de un esquema de hardware no invasivo con selección manual de modo analógico o digital; (b) la síntesis de un controlador PID discreto de tres regiones operativas con conmutación por modulación por ancho de pulso (PWM) ultrasónica a 31,37 kHz y bucle determinista a 2,0 kHz; (c) la evaluación cuantitativa del rechazo de perturbaciones frente a un regulador proporcional-derivativo (PD) de ganancia fija; y (d) la incorporación de excitación en cuadratura para rotación axial controlada junto con un protocolo estructurado de validación en banco experimental.',
+    'En este contexto, el presente trabajo tiene como objetivo diseñar, modelar e implementar un sistema de control digital discreto con ganancia programada sobre una plataforma de levitación magnética bidimensional comercial (placa HCNT-SIM-E-B-V1.1), conservando intacto el regulador analógico original mediante una arquitectura dual conmutable. Las contribuciones específicas del estudio incluyen: (a) la formulación de un esquema de hardware no invasivo con selección manual de modo analógico o digital y su modelado asistido por computadora (CAD); (b) la síntesis de un controlador PID discreto de tres regiones operativas con conmutación por modulación por ancho de pulso (PWM) ultrasónica a 31,37 kHz y bucle determinista a 2,0 kHz; (c) la evaluación cuantitativa del rechazo de perturbaciones frente a un regulador proporcional-derivativo (PD) de ganancia fija; y (d) la incorporación de excitación en cuadratura para rotación axial controlada junto con un protocolo estructurado de validación en banco experimental.',
   ],
 
   metodologia_2_1: [
@@ -340,7 +433,7 @@ export const MANUSCRIPT_PROSE = {
 
   metodologia_2_3_pre: [
     'Para habilitar la experimentación digital sin destruir la funcionalidad nativa de la lámpara comercial, se diseñó una arquitectura dual conmutable controlada por un interruptor mecánico 4PDT (cuatro polos, dos posiciones, 12 terminales), tal como se esquematiza en la Figura 2. Los terminales comunes del conmutador se conectan directamente a los pares de bobinas X e Y; la Posición 1 dirige las bobinas a los puentes H analógicos de la placa HCNT (Modo 1: referencia analógica), mientras que la Posición 2 las conecta a las salidas de potencia de un módulo doble puente H L298N comandado por un microcontrolador ATmega328P (Modo 2: control digital). Como norma de seguridad eléctrica, la conmutación se realiza exclusivamente con la fuente de 12,0 V CC desenergizada para evitar arcos inductivos y picos de tensión inversa.',
-    'Las señales analógicas de posición radial se toman en paralelo desde las salidas de los dos sensores Hall 49E alimentados a 5,0 V CC por la placa original, compartiendo una referencia de tierra (GND) en topología estrella entre la fuente, la placa HCNT, el driver L298N y el microcontrolador. De acuerdo con la hoja de datos del fabricante (Honeywell, 2021), el sensor Hall 49E ofrece una tensión de reposo de 2,50 V CC en campo magnético nulo, un rango lineal de salida entre 0,80 V y 4,20 V y una sensibilidad típica de 14 mV/mT (equivalente a 1,4 mV/G).',
+    'Las señales analógicas de posición radial se toman en paralelo desde las salidas de los dos sensores Hall 49E alimentados a 5,0 V CC por la placa original, compartiendo una referencia de tierra (GND) en topología estrella entre la fuente, la placa HCNT, el driver L298N y el microcontrolador. De acuerdo con la hoja de datos del fabricante (Honeywell Sensing and Internet of Things, 2021), el sensor Hall 49E ofrece una tensión de reposo de 2,50 V CC en campo magnético nulo, un rango lineal de salida entre 0,80 V y 4,20 V y una sensibilidad típica de 14 mV/mT (equivalente a 1,4 mV/G).',
     'Con el fin de atenuar el ruido electromagnético de alta frecuencia generado por la bobina inalámbrica de iluminación LED y las conmutaciones de potencia antes de la conversión analógica-digital (ADC), se interpuso un filtro pasabajos pasivo RC de primer orden en cada canal (R = 1,0 kΩ ± 1 %, C = 100 nF), cuya frecuencia de corte f_c = 1.591,5 Hz se calcula mediante la ecuación (4).',
   ],
 
@@ -381,8 +474,8 @@ export const MANUSCRIPT_PROSE = {
   ],
 
   resultados_3_3: [
-    'La arquitectura dual conmutable descrita en la Sección 2.3 fue integrada sobre la placa comercial HCNT-SIM-E-B-V1.1 respetando las restricciones de cableado en estrella para GND, filtrado RC en las señales Hall y conmutación en frío mediante el interruptor 4PDT. La validación física en el banco de pruebas se estructuró mediante el protocolo escalonado de seis etapas presentado en la Tabla 3, diseñado para verificar progresivamente la referencia analógica, la calidad de las lecturas ADC, la polaridad magnética de los actuadores, la sintonización en lazo cerrado y la telemetría serial a 33 Hz.',
-    'Las evidencias experimentales finales del prototipo en operación y los registros capturados directamente desde el puerto serial (Modo 1 analógico frente a Modo 2 digital) cuentan con espacios específicamente reservados en las Figuras 6 y 7 para su inserción definitiva tras la sesión de medición en laboratorio, garantizando la trazabilidad estricta entre los resultados simulados (Figura 5 y Tabla 2) y las pruebas físicas en banco.',
+    'La arquitectura dual conmutable descrita en la Sección 2.3 fue modelada paramétricamente en entorno CAD tridimensional (Autodesk Fusion 360) sobre una base no ferromagnética de 300,0 × 180,0 × 6,0 mm con el fin de garantizar una separación radial superior a 100,0 mm entre el anillo magnético de ferrita y los módulos electrónicos digitales, tal como se muestra en la Figura 6.',
+    'Paralelamente, la validación física en banco de pruebas se estructuró mediante el protocolo escalonado de seis etapas presentado en la Tabla 3, verificando progresivamente la referencia analógica, la calidad de las lecturas ADC, la polaridad magnética de los actuadores, la sintonización en lazo cerrado y la telemetría serial. La Figura 7 documenta el montaje físico integrado en laboratorio sobre protoboard con la esfera lunar, la base electromagnética HCNT-SIM-E-B-V1.1, el módulo doble puente H L298N y la alimentación regulada de 12,0 V CC, evidenciando además la portabilidad directa de la arquitectura de potencia y sensado hacia microcontroladores de 32 bits (ESP32 DevKit V1 con ADC de 12 bits).',
   ],
 
   discusion_4_1: [
@@ -392,7 +485,7 @@ export const MANUSCRIPT_PROSE = {
 
   discusion_4_2: [
     'La adopción de PWM ultrasónico a 31,37 kHz mediante la reconfiguración directa de Timer 1 y Timer 2 elimina completamente el ruido acústico característico de la conmutación estándar a 490 Hz y mejora la linealidad efectiva de la corriente media gracias a la constante de tiempo inductiva de los devanados. Paralelamente, la corrección del lazo mediante planificador micros() con preescalador ADC de 32 e intérprete serial no bloqueante resuelve las limitaciones de temporización del firmware convencional en ATmega328P, asegurando que el periodo de muestreo real se mantenga estrictamente en T_s = 0,50 ms incluso al recibir comandos de sintonización en vivo.',
-    'Debe señalarse como alcance metodológico que el modelo analítico utilizado (Ec. 2) representa una linealización válida para desplazamientos radiales pequeños alrededor del origen y que las métricas cuantitativas de la Tabla 2 provienen de la simulación RK4 de dicha planta linealizada. A distancias cercanas al borde del anillo de ferrita, la no linealidad magnética y el acoplamiento vertical-radial cobran mayor influencia; asimismo, el driver bipolar L298N introduce una caída de tensión interna de 1,8 V a 3,2 V que limita ligeramente la potencia máxima útil y genera disipación térmica adicional frente a puentes H modernos basados en transistores MOSFET. En conjunto, la arquitectura dual conmutable cumple cabalmente su propósito como plataforma didáctica y de investigación en control digital.',
+    'Debe señalarse como alcance metodológico que el modelo analítico utilizado en la ecuación (2) representa una linealización válida para desplazamientos radiales pequeños alrededor del origen y que las métricas cuantitativas de la Tabla 2 provienen de la simulación RK4 de dicha planta linealizada. A distancias cercanas al borde del anillo de ferrita, la no linealidad magnética y el acoplamiento vertical-radial cobran mayor influencia; asimismo, el driver bipolar L298N introduce una caída de tensión interna de 1,8 V a 3,2 V que limita ligeramente la potencia máxima útil y genera disipación térmica adicional frente a puentes H modernos basados en transistores MOSFET. Por otra parte, los ensayos en banco con microcontroladores de 3,3 V evidenciaron la importancia de adecuar la alimentación de los sensores Hall 49E y verificar la presencia de los puentes ENA/ENB para evitar saturación del ADC y pérdidas de fuerza restauradora. En conjunto, la arquitectura dual conmutable cumple cabalmente su propósito como plataforma didáctica y de investigación en control digital.',
   ],
 
   // 4 párrafos concisos, ZERO citas, ZERO referencias a figuras/tablas (estricto Reglamento UCV p. 11)
@@ -400,7 +493,7 @@ export const MANUSCRIPT_PROSE = {
     'Se diseñó e implementó satisfactoriamente una arquitectura de control digital con ganancia programada para un sistema de levitación magnética bidimensional, preservando íntegra la operatividad del circuito analógico original mediante conmutación mecánica en frío de cuatro polos y dos posiciones. Esta configuración no invasiva facilita la comparación directa entre la compensación analógica clásica y el control discreto programable sobre la misma planta física.',
     'La estrategia proporcional-integral-derivativa de tres regiones operativas con corte térmico de seguridad, captura de alta rigidez sin término integral y régimen estacionario con limitación anti-windup superó ampliamente al regulador proporcional-derivativo de ganancia fija en simulación numérica. En particular, se obtuvo una reducción de ochenta coma cinco por ciento en el sobrepaso máximo, sesenta y cinco coma siete por ciento en el tiempo de establecimiento y cincuenta y uno coma ocho por ciento en la integral del error absoluto, con un incremento térmico marginal en la corriente eficaz.',
     'La reconfiguración de los temporizadores internos del microcontrolador para generar modulación por ancho de pulso ultrasónica a treinta y uno coma treinta y siete kilohercios, combinada con un planificador determinista a dos coma cero kilohercios, filtrado pasabajos de señal y un intérprete serial no bloqueante, asegura una ejecución silenciosa y libre de bloqueos apta para sintonización en tiempo real y excitación en cuadratura para rotación axial controlada.',
-    'Finalmente, la documentación integral del modelado linealizado, el protocolo escalonado de validación en banco experimental, la lista de materiales y el firmware corregido conforma una plataforma abierta, reproducible y de bajo costo para la enseñanza y la experimentación avanzada de la teoría de control automático.',
+    'Finalmente, la documentación integral del modelado linealizado, el diseño tridimensional paramétrico, el protocolo escalonado de validación en banco experimental, la lista de materiales y el firmware corregido conforma una plataforma abierta, reproducible y de bajo costo para la enseñanza y la experimentación avanzada de la teoría de control automático.',
   ],
 
   recomendaciones: [
@@ -413,30 +506,33 @@ export const MANUSCRIPT_PROSE = {
   futurasInvestigaciones: [
     'Sustituir el módulo bipolar L298N por etapas de potencia basadas en transistores MOSFET de baja resistencia (como TB6612FNG o DRV8871) para reducir pérdidas térmicas y aumentar el margen dinámico de tensión en las bobinas.',
     'Implementar controladores modernos en espacio de estados, tales como el regulador lineal cuadrático (LQR) o control por modos deslizantes con observador de velocidad, para extender la cuenca de atracción frente a no linealidades severas.',
-    'Incorporar un tercer sensor Hall en el eje vertical y microcontroladores de 32 bits con conectividad inalámbrica para ejecutar identificación experimental de parámetros en línea y control de trayectorias orbitales tridimensionales.',
+    'Incorporar un tercer sensor Hall en el eje vertical sobre microcontroladores de 32 bits con conectividad inalámbrica para ejecutar identificación experimental de parámetros en línea y control de trayectorias tridimensionales.',
   ],
 
   agradecimientos:
-    'Los autores agradecen a la Escuela de Ingeniería Mecánica de la Facultad de Ingeniería de la Universidad Central de Venezuela y al cuerpo docente del área de Controles Automáticos por el soporte académico y la orientación metodológica brindada durante el desarrollo de este trabajo.',
+    'Los autores agradecen a la Escuela de Ingeniería Mecánica de la Facultad de Ingeniería de la Universidad Central de Venezuela y al profesor Gabriel Nohra del Departamento de Automática por el soporte académico y la orientación metodológica brindada durante el desarrollo de este trabajo.',
 
   declaraciones: {
     contribucionAutores:
-      'Eduardo Moncada: conceptualización, modelado matemático, diseño del circuito dual, programación del firmware, simulación numérica y redacción del manuscrito. Alessandro Malaver: caracterización experimental de la placa base, ensamblaje del prototipo, validación eléctrica en banco de pruebas y revisión técnica del manuscrito.',
+      'Eduardo Moncada: conceptualización, modelado matemático, diseño del circuito dual, programación del firmware, simulación numérica y redacción del manuscrito. Alessandro Malaver: caracterización experimental de la placa base, ensamblaje del prototipo, validación eléctrica en banco de pruebas y revisión técnica. J. David Almeida: modelado CAD tridimensional, integración electrónica en banco de pruebas y revisión crítica del manuscrito.',
     disponibilidadDatos:
-      'Los códigos fuente del firmware (Apéndice A), los scripts de simulación numérica y las tablas de parámetros están disponibles íntegramente dentro del presente artículo y sus anexos técnicos.',
+      'Los datos que respaldan los hallazgos de este estudio, incluyendo el código fuente del firmware (Apéndice A), los scripts de simulación numérica y los archivos de diseño CAD, se incluyen en el artículo y sus materiales complementarios.',
     conflictosInteres:
-      'Los autores declaran no tener ningún conflicto de intereses financiero ni personal que pueda influir en los resultados reportados en este trabajo.',
+      'Los autores declaran no tener ningún conflicto de intereses financiero conocido ni relaciones personales o profesionales que pudieran haber influido en el trabajo presentado en este artículo.',
+    aprobacionEtica:
+      'Este artículo no involucra a personas ni animales. No se requiere aprobación ética.',
     usoIA:
-      'Durante la preparación de este trabajo, los autores emplearon herramientas de asistencia digital para la verificación ortotipográfica, estructuración normativa del manuscrito y auditoría de código fuente; todo el contenido científico, el diseño electrónico y las conclusiones fueron revisados y validados íntegramente por los autores, quienes asumen plena responsabilidad por el artículo.',
+      'En la preparación de este manuscrito, se utilizaron herramientas de IA generativa (Gemini) para la corrección gramatical y ortográfica, verificación de estilo editorial y asistencia en la revisión de código fuente. Todo el contenido técnico, el diseño electrónico, las simulaciones y las conclusiones presentadas son responsabilidad exclusiva de los autores.',
   },
 };
 
 export const ABBREVIATIONS: Array<{ term: string; meaning: string }> = [
-  { term: '4PDT', meaning: 'Cuatro polos, dos posiciones (Four Pole Double Throw)' },
+  { term: '4PDT', meaning: 'Cuatro polos, dos posiciones (Four-Pole Double-Throw)' },
   { term: 'ADC', meaning: 'Conversor analógico-digital (Analog-to-Digital Converter)' },
   { term: 'AWG', meaning: 'Calibre americano de conductores (American Wire Gauge)' },
   { term: 'BOM', meaning: 'Lista de materiales (Bill of Materials)' },
   { term: 'bps', meaning: 'Bits por segundo' },
+  { term: 'CAD', meaning: 'Diseño asistido por computadora (Computer-Aided Design)' },
   { term: 'CC', meaning: 'Corriente continua (equivalente a DC en la literatura técnica)' },
   { term: 'GND', meaning: 'Referencia de tierra eléctrica (Ground)' },
   { term: 'GS', meaning: 'Programación de ganancias (Gain Scheduling)' },
@@ -453,6 +549,7 @@ export const ABBREVIATIONS: Array<{ term: string; meaning: string }> = [
   { term: 'PID', meaning: 'Controlador proporcional-integral-derivativo' },
   { term: 'PWM', meaning: 'Modulación por ancho de pulso (Pulse-Width Modulation)' },
   { term: 'RC', meaning: 'Red eléctrica resistencia-capacitor' },
+  { term: 'RK4', meaning: 'Método de integración Runge-Kutta de cuarto orden' },
   { term: 'SI', meaning: 'Sistema Internacional de Unidades' },
   { term: 'USB', meaning: 'Bus serie universal (Universal Serial Bus)' },
   { term: 'VCC', meaning: 'Tensión de alimentación positiva en corriente continua' },
@@ -470,20 +567,22 @@ export const NOMENCLATURE: Array<{ symbol: string; meaning: string; unit: string
   { symbol: 'f_clk', meaning: 'Frecuencia de reloj principal del microcontrolador', unit: 'Hz' },
   { symbol: 'f_PWM', meaning: 'Frecuencia portadora de la señal PWM', unit: 'Hz' },
   { symbol: 'f_s', meaning: 'Frecuencia de muestreo del lazo digital', unit: 'Hz' },
+  { symbol: 'G_a', meaning: 'Transconductancia efectiva de la etapa PWM-L298N', unit: 'A/cuenta PWM' },
   { symbol: 'G_p(s)', meaning: 'Función de transferencia de la planta en lazo abierto', unit: 'm/A' },
   { symbol: 'I_pico', meaning: 'Corriente máxima instantánea en el devanado', unit: 'A' },
   { symbol: 'I_rms', meaning: 'Corriente eficaz (valor cuadrático medio)', unit: 'A' },
   { symbol: 'i_x(t)', meaning: 'Corriente de control aplicada a las bobinas del eje x', unit: 'A' },
-  { symbol: 'j', meaning: 'Unidad imaginaria (j² = −1)', unit: '-' },
+  { symbol: 'j', meaning: 'Unidad imaginaria (j² = −1)', unit: 'adimensional' },
   { symbol: 'K_d', meaning: 'Ganancia derivativa del controlador', unit: 'A·s/m' },
   { symbol: 'K_i', meaning: 'Ganancia integral del controlador', unit: 'A/(m·s)' },
   { symbol: 'K_p', meaning: 'Ganancia proporcional del controlador', unit: 'A/m' },
-  { symbol: 'k', meaning: 'Índice entero de tiempo discreto', unit: '-' },
+  { symbol: 'k', meaning: 'Índice entero de tiempo discreto', unit: 'adimensional' },
   { symbol: 'k_i', meaning: 'Ganancia electromagnética fuerza-corriente', unit: 'N/A' },
   { symbol: 'k_x', meaning: 'Rigidez radial desestabilizadora de Earnshaw', unit: 'N/m' },
   { symbol: 'M_p', meaning: 'Sobrepaso máximo porcentual', unit: '%' },
   { symbol: 'm', meaning: 'Masa de la esfera levitante', unit: 'kg' },
   { symbol: 'R', meaning: 'Resistencia eléctrica del filtro pasabajos RC', unit: 'Ω' },
+  { symbol: 'S_h', meaning: 'Sensibilidad combinada del transductor Hall', unit: 'cuentas ADC/m' },
   { symbol: 's', meaning: 'Variable compleja de la transformada de Laplace', unit: 'rad/s' },
   { symbol: 'T_s', meaning: 'Periodo de muestreo discreto del controlador', unit: 's' },
   { symbol: 't', meaning: 'Tiempo continuo', unit: 's' },
@@ -492,9 +591,24 @@ export const NOMENCLATURE: Array<{ symbol: string; meaning: string; unit: string
   { symbol: 'x(t), y(t)', meaning: 'Desplazamientos radiales horizontales de la esfera', unit: 'm' },
   { symbol: 'x₀', meaning: 'Desplazamiento inicial lateral de perturbación', unit: 'm' },
   { symbol: 'z₀', meaning: 'Altura nominal (entrehierro) de levitación vertical', unit: 'm' },
+];
+
+export const GREEK_SYMBOLS: Array<{ symbol: string; meaning: string; unit: string }> = [
   { symbol: 'Δu_x, Δu_y', meaning: 'Componentes rotatorias en cuadratura de control', unit: 'cuentas PWM' },
-  { symbol: 'ζ', meaning: 'Factor de amortiguamiento relativo', unit: '-' },
+  { symbol: 'ζ', meaning: 'Factor de amortiguamiento relativo', unit: 'adimensional' },
+  { symbol: 'η_acop', meaning: 'Factor geométrico de acoplamiento del par de bobinas', unit: 'adimensional' },
   { symbol: 'ω', meaning: 'Velocidad angular de excitación en cuadratura', unit: 'rad/s' },
+];
+
+export const SUBSCRIPTS: Array<{ symbol: string; meaning: string }> = [
+  { symbol: '0', meaning: 'Condición nominal de equilibrio o desplazamiento inicial' },
+  { symbol: 'base, cap', meaning: 'Regímenes estacionario (base) y de captura' },
+  { symbol: 'c, clk', meaning: 'Frecuencia de corte del filtro o reloj del microcontrolador' },
+  { symbol: 'd, i, p', meaning: 'Términos derivativo, integral y proporcional (o planta)' },
+  { symbol: 'm, máx', meaning: 'Magnético o valor máximo nominal' },
+  { symbol: 'pico, rms', meaning: 'Valores instantáneo pico y cuadrático medio eficaz' },
+  { symbol: 'r, s', meaning: 'Norma radial euclidiana; muestreo discreto o establecimiento' },
+  { symbol: 'x, y', meaning: 'Ejes horizontales ortogonales del plano de levitación' },
 ];
 
 // Referencias estrictamente en APA 7.ª edición (orden alfabético riguroso, sin editoriales duplicadas ni ciudad innecesaria)
@@ -525,7 +639,7 @@ export const REFERENCES: ReferenceItem[] = [
   },
   {
     id: 'honeywell-2021',
-    citationKeys: ['Honeywell, 2021'],
+    citationKeys: ['Honeywell Sensing and Internet of Things, 2021', 'Honeywell, 2021'],
     apaHtml:
       'Honeywell Sensing and Internet of Things. (2021). <em>SS49E / SS59ET Series linear Hall-effect sensor ICs</em> [Hoja de datos técnicos]. https://automation.honeywell.com/',
     apaPlain:
